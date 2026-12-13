@@ -994,6 +994,44 @@ window.BTW = window.BTW || {};
         }
       };
 
+      const btnOpenDevMode = document.getElementById('btn-open-dev-mode');
+      if (btnOpenDevMode) {
+        btnOpenDevMode.addEventListener('click', () => {
+          closeSettings();
+          if (window.BTW && window.BTW.DevSettings && typeof window.BTW.DevSettings.open === 'function') {
+            window.BTW.DevSettings.open();
+          }
+        });
+      }
+
+      const btnSubmitPasscode = document.getElementById('btn-submit-passcode');
+      if (btnSubmitPasscode) {
+        btnSubmitPasscode.addEventListener('click', () => {
+          const input = document.getElementById('input-passcode');
+          const fb = document.getElementById('passcode-feedback');
+          const code = input ? input.value.trim() : '';
+          if (code === '2036') {
+            window.BTW.Audio.upgrade();
+            this.saveData.infiniteCoins = true;
+            this.save();
+            this.updateTopCurrencyUI();
+            if (typeof this.renderHangarUI === 'function') this.renderHangarUI();
+            if (fb) {
+              fb.style.display = 'block';
+              fb.style.color = '#33ff88';
+              fb.innerHTML = '🪙 <b>PASSCODE 2036 ACCEPTED!</b> Infinite Coins Granted! (∞)';
+            }
+          } else {
+            window.BTW.Audio.uiClick();
+            if (fb) {
+              fb.style.display = 'block';
+              fb.style.color = '#ff5555';
+              fb.textContent = 'Invalid passcode.';
+            }
+          }
+        });
+      }
+
       const btnSettings = document.getElementById('btn-open-settings');
       if (btnSettings) btnSettings.addEventListener('click', openSettings);
 

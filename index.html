@@ -641,6 +641,18 @@
           <button id="btn-settings-shoot-mode" class="btn btn-blue btn-sm" style="padding:10px 16px; font-family:'Press Start 2P', monospace; font-size:11px; cursor:pointer;">SHOOTING: TAP</button>
         </div>
 
+        <!-- Secret Passcode & Developer Mode Section -->
+        <div style="background:rgba(20,28,42,0.85); border:2px solid #3d4e6b; border-radius:6px; padding:14px; margin-bottom:14px; text-align:left;">
+          <div style="font-weight:bold; color:#ffcc33; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">🔑 SECRET PASSCODE & DEV MODE</div>
+          <div style="font-size:12px; color:#9aaec9; margin-bottom:8px;">Enter passcode (2036) for Infinite Coins or open Developer Mode:</div>
+          <div style="display:flex; gap:8px; margin-bottom:10px;">
+            <input type="text" id="input-passcode" placeholder="Enter code (e.g. 2036)" style="flex:1; padding:8px 10px; background:#0f1520; border:1px solid #4a5c78; border-radius:4px; color:#ffffff; font-size:13px; outline:none;" />
+            <button id="btn-submit-passcode" type="button" class="btn btn-green btn-sm" style="padding:8px 14px;">UNLOCK</button>
+          </div>
+          <div id="passcode-feedback" style="font-size:11.5px; margin-bottom:8px; display:none;"></div>
+          <button id="btn-open-dev-mode" type="button" class="btn btn-purple btn-sm" style="width:100%; padding:9px; font-family:'Press Start 2P', monospace; font-size:10px;">🛠️ OPEN DEVELOPER CONSOLE</button>
+        </div>
+
         <div style="background:rgba(35,18,22,0.85); border:2px solid #783535; border-radius:6px; padding:14px; margin-bottom:8px; text-align:left;">
           <div style="font-weight:bold; color:#ff5555; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">⚠️ RESET PROGRESS</div>
           <div style="font-size:9.5px; color:#c99a9a; margin-bottom:12px; font-family:'Press Start 2P', monospace; line-height:1.6;">RESET ALL TANKS, UPGRADES AND COINS:</div>
@@ -889,6 +901,94 @@
         </div>
       </div>
     </div>
+    <!-- MODAL: DEVELOPER CONSOLE -->
+    <div id="modal-dev-settings" class="modal-backdrop">
+      <div class="modal-card modal-box" style="max-width:780px; width:95%; max-height:90vh; display:flex; flex-direction:column; text-align:left;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+          <div>
+            <div class="modal-title" style="margin:0; font-size:18px; color:var(--accent-gold);">🛠️ DEVELOPER MODE</div>
+            <div id="dev-sync-status-badge" style="font-size:11px; margin-top:4px; padding:4px 8px; border:1px solid #3d4e6b; border-radius:4px; display:inline-block;">⚪ FACTORY DEFAULTS</div>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button id="dev-btn-logout" type="button" class="btn btn-sm" style="display:none;">LOCK</button>
+            <button id="dev-btn-close" type="button" class="btn btn-sm modal-close-x-btn" title="Close">✕</button>
+          </div>
+        </div>
+
+        <div id="dev-feedback-banner" style="display:none; padding:8px 12px; background:#0d1522; border:1px solid #38bdf8; border-radius:4px; font-size:12px; font-weight:700; margin-bottom:10px;"></div>
+
+        <!-- Auth Gate -->
+        <div id="dev-auth-gate" style="background:#121a28; border:2px solid #334866; border-radius:6px; padding:18px; text-align:center;">
+          <div style="font-weight:800; font-size:14px; color:#ffcc33; margin-bottom:8px;">ENTER DEVELOPER PASSCODE</div>
+          <div style="display:flex; gap:8px; max-width:320px; margin:0 auto;">
+            <input id="dev-input-passcode" type="password" placeholder="Passcode (2036)" style="flex:1; padding:8px 10px; background:#0b111c; border:1px solid #4a5c78; border-radius:4px; color:#fff;" />
+            <button id="dev-btn-unlock" type="button" class="btn btn-green btn-sm">UNLOCK</button>
+          </div>
+          <div id="dev-auth-error" style="display:none; color:#ff5555; font-size:12px; margin-top:8px;"></div>
+        </div>
+
+        <!-- Console Body -->
+        <div id="dev-console-body" style="display:none; flex:1; min-height:0; flex-direction:column; gap:10px; overflow:hidden;">
+          <div class="dev-nav-tabs">
+            <button type="button" class="dev-nav-tab active" data-target="dev-pane-tanks">TANKS</button>
+            <button type="button" class="dev-nav-tab" data-target="dev-pane-global">GAMEPLAY</button>
+            <button type="button" class="dev-nav-tab" data-target="dev-pane-territory">TERRITORY</button>
+            <button type="button" class="dev-nav-tab" data-target="dev-pane-upgrades">UPGRADES</button>
+            <button type="button" class="dev-nav-tab" data-target="dev-pane-json">JSON</button>
+          </div>
+
+          <div style="flex:1; overflow-y:auto; padding-right:4px;">
+            <div id="dev-pane-tanks" class="dev-tab-pane active">
+              <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+                <select id="dev-select-tank" style="flex:1; min-width:200px; padding:7px 10px; background:#0c121c; border:1px solid #4a5c78; border-radius:4px; color:#fff;"></select>
+                <button type="button" class="btn btn-sm btn-green" onclick="window.BTW.DevSettings.saveCurrentTank()">APPLY TANK</button>
+                <button type="button" class="btn btn-sm" onclick="window.BTW.DevSettings.resetCurrentTank()">RESET TANK</button>
+              </div>
+              <div id="dev-tank-fields"></div>
+            </div>
+
+            <div id="dev-pane-global" class="dev-tab-pane">
+              <div class="dev-field-row"><div class="dev-label-col"><label>Player Speed Scale</label></div><div class="dev-input-col"><input type="range" id="dev-slider-spd-scale" min="0.2" max="3" step="0.05" /><input type="number" id="dev-num-spd-scale" step="0.05" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Bullet Speed Scale</label></div><div class="dev-input-col"><input type="range" id="dev-slider-bullet-scale" min="0.2" max="3" step="0.05" /><input type="number" id="dev-num-bullet-scale" step="0.05" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Damage Scale</label></div><div class="dev-input-col"><input type="range" id="dev-slider-dmg-scale" min="0.2" max="4" step="0.05" /><input type="number" id="dev-num-dmg-scale" step="0.05" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Health Scale</label></div><div class="dev-input-col"><input type="range" id="dev-slider-hp-scale" min="0.2" max="4" step="0.05" /><input type="number" id="dev-num-hp-scale" step="0.05" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Reload Speed Scale</label></div><div class="dev-input-col"><input type="range" id="dev-slider-rof-scale" min="0.2" max="4" step="0.05" /><input type="number" id="dev-num-rof-scale" step="0.05" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Coin Multiplier</label></div><div class="dev-input-col"><input type="range" id="dev-slider-coin-scale" min="0.5" max="20" step="0.5" /><input type="number" id="dev-num-coin-scale" step="0.5" class="dev-input" /></div></div>
+            </div>
+
+            <div id="dev-pane-territory" class="dev-tab-pane">
+              <div class="dev-field-row"><div class="dev-label-col"><label>Token Drop Rate</label></div><div class="dev-input-col"><input type="number" id="dev-tw-token-rate" step="0.1" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Capture Speed Scale</label></div><div class="dev-input-col"><input type="number" id="dev-tw-cap-speed" step="0.1" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Bot Health Scale</label></div><div class="dev-input-col"><input type="number" id="dev-tw-bot-hp" step="0.1" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Bot Damage Scale</label></div><div class="dev-input-col"><input type="number" id="dev-tw-bot-dmg" step="0.1" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Bot Teammate Count</label></div><div class="dev-input-col"><input type="number" id="dev-tw-bot-count" step="1" class="dev-input" /></div></div>
+            </div>
+
+            <div id="dev-pane-upgrades" class="dev-tab-pane">
+              <div class="dev-field-row"><div class="dev-label-col"><label>HP Per Tier</label></div><div class="dev-input-col"><input type="number" id="dev-up-hp-tier" step="0.02" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>DMG Per Tier</label></div><div class="dev-input-col"><input type="number" id="dev-up-dmg-tier" step="0.02" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>ROF Per Tier</label></div><div class="dev-input-col"><input type="number" id="dev-up-rof-tier" step="0.02" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Speed Per Tier</label></div><div class="dev-input-col"><input type="number" id="dev-up-spd-tier" step="0.02" class="dev-input" /></div></div>
+              <div class="dev-field-row"><div class="dev-label-col"><label>Order Cost Scale</label></div><div class="dev-input-col"><input type="number" id="dev-up-cost-scale" step="0.1" class="dev-input" /></div></div>
+            </div>
+
+            <div id="dev-pane-json" class="dev-tab-pane">
+              <div style="display:flex; gap:8px; margin-bottom:8px;">
+                <button id="dev-btn-export-json" type="button" class="btn btn-sm btn-blue">EXPORT JSON</button>
+                <button id="dev-btn-import-json" type="button" class="btn btn-sm btn-gold">IMPORT JSON</button>
+              </div>
+              <textarea id="dev-json-area" rows="10" style="width:100%; background:#0b111c; color:#cbd5e1; border:1px solid #3d4e6b; border-radius:4px; padding:8px; font-family:monospace; font-size:11.5px;"></textarea>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; justify-content:flex-end; border-top:1px solid #26364f; padding-top:10px; flex-wrap:wrap;">
+            <button id="dev-btn-reset-factory" type="button" class="btn btn-sm btn-red">FACTORY RESET</button>
+            <button id="dev-btn-save-local" type="button" class="btn btn-sm btn-blue">SAVE LOCAL</button>
+            <button id="dev-btn-deploy-server" type="button" class="btn btn-sm btn-green">DEPLOY TO SERVER</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Game Scripts (Classic tags so file:// works directly with zero server/CORS issues!) -->
@@ -898,6 +998,7 @@
   <script src="js/renderer3d.js"></script>
   <script src="js/data.js"></script>
   <script src="js/tech_trees.js"></script>
+  <script src="js/dev_settings.js"></script>
   <script src="js/entities.js"></script>
   <script src="js/network.js"></script>
   <script src="js/simulator.js"></script>

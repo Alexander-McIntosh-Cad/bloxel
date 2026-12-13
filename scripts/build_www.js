@@ -12,7 +12,7 @@ function copyRecursive(src, dest) {
   if (stat.isDirectory()) {
     fs.mkdirSync(dest, { recursive: true });
     for (const entry of fs.readdirSync(src)) {
-      if (entry.includes('.backup') || entry === 'dev_settings.js') continue;
+      if (entry.includes('.backup')) continue;
       copyRecursive(path.join(src, entry), path.join(dest, entry));
     }
   } else {
