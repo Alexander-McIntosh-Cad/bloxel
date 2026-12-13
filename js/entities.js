@@ -49,6 +49,8 @@ window.BTW = window.BTW || {};
       this.beams = [];
       this.mines = [];
       this.fireZones = [];
+      this.potionZones = [];
+      this.sensorGhosts = [];
       this.fogExploreGroups = new Map();
       this.pickups = [];
       this.nextPickupId = 1;
@@ -185,6 +187,8 @@ window.BTW = window.BTW || {};
       this.beams = [];
       this.mines = [];
       this.fireZones = [];
+      this.potionZones = [];
+      this.sensorGhosts = [];
       this.fogExploreGroups = new Map();
       this.pickups = [];
       this.nextPickupId = 1;
@@ -2671,6 +2675,9 @@ window.BTW = window.BTW || {};
       }
       let dmg = Number(amount);
       if (!Number.isFinite(dmg) || dmg <= 0) return;
+      if (shooterTank && shooterTank.potionWeakenTimer > 0 && !(hitOpts && hitOpts.isSelfRecoil)) {
+        dmg = +(dmg * 0.50).toFixed(2);
+      }
       const isSharpHit = !!(hitOpts && hitOpts.isSharp) || !!(shooterTank && shooterTank.effects && shooterTank.effects.has('Sharp'));
       if (tank.damageReduction > 0) {
         const effDR = isSharpHit ? (tank.damageReduction * 0.5) : tank.damageReduction;
@@ -2792,6 +2799,14 @@ window.BTW = window.BTW || {};
             this.rollPremiumFragmentDrop(tank.x, tank.z);
           }
         }
+        const invisDur = (shooterTank && (shooterTank.invisOnKillDuration || (shooterTank.def && shooterTank.def.invisOnKillDuration))) || 0;
+        if (invisDur > 0 && shooterTank !== tank && !shooterTank.dead) {
+          shooterTank.invisibleTimer = invisDur;
+          this.addTextPopup(shooterTank.x, shooterTank.z, 'SHADOW VANISH!', '#94a3b8');
+          if (!this.isSimulator) {
+            this.addParticles(shooterTank.x, 0.45, shooterTank.z, 12, '#64748b', 3.4, 0.14, 7, 0.9);
+          }
+        }
       }
     }
 
@@ -2885,11 +2900,38 @@ window.BTW = window.BTW || {};
       b.life = 0;
       this.clearDetonatorRef(b);
       const radius = b.splash || getTankDefObj(b.shooterTank).splashRadius || 2.4;
-      this.triggerExplosion(b.x, b.z, radius, b.damage, true, {
-        shooterTank: b.shooterTank || null,
-        shooterId: b.shooterId !== undefined ? b.shooterId : null,
-        owner: b.owner
-      });
+      if (b.kind === 'splitter_orb') {
+        const shrapnelDmg = Math.max(1, +(b.damage * 0.20).toFixed(2));
+        for (let i = 0; i < 10; i++) {
+          const sAng = (i * Math.PI * 2) / 10;
+          this.spawnBullet({
+            owner: b.owner,
+            kind: 'splitter_shrapnel',
+            x: b.x,
+            y: 0.45,
+            z: b.z,
+            angle: sAng,
+            speed: 11.5,
+            damage: shrapnelDmg,
+            color: '#f97316',
+            size: 0.14,
+            bounces: 0,
+            life: 1.4,
+            shooterTank: b.shooterTank || null,
+            shooterId: b.shooterId !== undefined ? b.shooterId : null
+          });
+        }
+        if (!this.isSimulator) {
+          this.addParticles(b.x, 0.5, b.z, 18, '#f97316', 5.4, 0.16, 10, 0.95);
+          this.addLightFlash(b.x, b.z, 1.0, 0.55, 0.18, 4.4);
+        }
+      } else {
+        this.triggerExplosion(b.x, b.z, radius, b.damage, true, {
+          shooterTank: b.shooterTank || null,
+          shooterId: b.shooterId !== undefined ? b.shooterId : null,
+          owner: b.owner
+        });
+      }
       this.bullets = this.bullets.filter((item) => item.life > 0);
       return { id: b.id, x: b.x, z: b.z };
     }
@@ -3697,6 +3739,166 @@ window.BTW = window.BTW || {};
           isBigExplosion: true
         });
         tank.activeDetonatorBullet = bullet;
+      } else if (wType === 'splitter_cannon') {
+        tank.recoil = 1.35;
+        this.shake = Math.max(this.shake, 0.12);
+        if (window.BTW.Audio.shootDetonator) window.BTW.Audio.shootDetonator();
+        else window.BTW.Audio.shootArtillery();
+        this.addLightFlash(mx, mz, 1.0, 0.55, 0.2, 3.8);
+        this.addParticles(mx, 0.48 * S, mz, 8, '#f97316', 3.8, 0.14, 5, 0.95);
+        const bullet = this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'splitter_orb',
+          x: mx,
+          y: 0.48 * S,
+          z: mz,
+          angle: ang,
+          speed: (tDef.projectileSpeed || 6.4) * spdMult,
+          damage: tank.damage,
+          splash: 0,
+          color: '#f97316',
+          size: 0.23,
+          bounces: 0,
+          life: 6.5,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
+        tank.activeDetonatorBullet = bullet;
+      } else if (wType === 'potion_cannon') {
+        window.BTW.Audio.shootArtillery();
+        const cycle = ['burn', 'freeze', 'slow', 'weaken'];
+        const idx = (tank.potionCycleIdx || 0) % cycle.length;
+        tank.potionCycleIdx = (idx + 1) % cycle.length;
+        const pType = cycle[idx];
+        const pColors = { burn: '#ff5522', freeze: '#38bdf8', slow: '#a855f7', weaken: '#eab308' };
+        const pCol = pColors[pType] || '#8b5cf6';
+        this.addLightFlash(mx, mz, 0.7, 0.4, 1.0, 3.4);
+        this.addParticles(mx, 0.45 * S, mz, 7, pCol, 3.4, 0.12, 6, 0.95);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'potion_orb',
+          potionEffect: pType,
+          x: mx,
+          y: 0.45 * S,
+          z: mz,
+          angle: ang,
+          speed: 10.5 * spdMult,
+          damage: tank.damage,
+          splash: tDef.splashRadius || 2.1,
+          color: pCol,
+          size: 0.22,
+          bounces: 0,
+          life: 1.8,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
+      } else if (wType === 'boomerang') {
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(mx, mz, 1.0, 0.75, 0.2, 3.0);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'boomerang',
+          x: mx,
+          y: 0.45 * S,
+          z: mz,
+          startX: tank.x,
+          startZ: tank.z,
+          traveledOut: 0,
+          maxOutDist: 8.0,
+          returning: false,
+          angle: ang,
+          speed: 11.5 * spdMult,
+          damage: tank.damage,
+          color: '#fbbf24',
+          size: 0.24,
+          bounces: 0,
+          life: 6.0,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
+      } else if (wType === 'jouster_dash') {
+        const aimDx = (targetX !== undefined ? targetX : (tank.x + cos * 5)) - tank.x;
+        const aimDz = (targetZ !== undefined ? targetZ : (tank.z + sin * 5)) - tank.z;
+        const aimDist = Math.hypot(aimDx, aimDz);
+        const dashDist = Math.min(5.0, Math.max(1.2, aimDist || 5.0));
+        const dAng = aimDist > 0.05 ? Math.atan2(aimDz, aimDx) : ang;
+        tank.bodyAngle = dAng;
+        tank.turretAngle = dAng;
+        const stepSize = 0.25;
+        const steps = Math.max(1, Math.ceil(dashDist / stepSize));
+        const dxStep = Math.cos(dAng) * (dashDist / steps);
+        const dzStep = Math.sin(dAng) * (dashDist / steps);
+        const hitSet = new Set();
+        const pool = this.isSimulator ? (this.simTanks || this.enemies) : (owner === 'player' ? this.enemies : [this.player]);
+        for (let i = 0; i < steps; i++) {
+          const nx = tank.x + dxStep;
+          const nz = tank.z + dzStep;
+          if (!this.canOccupy(nx, nz, tank.radius || 0.37, true)) break;
+          tank.x = nx;
+          tank.z = nz;
+          if (!this.isSimulator) {
+            this.addParticles(tank.x, 0.3, tank.z, 2, '#dc2626', 2.4, 0.10, 4, 0.8);
+          }
+          for (const tgt of (pool || [])) {
+            if (!tgt || tgt.dead || tgt.downed || tgt === tank || hitSet.has(tgt)) continue;
+            if (Math.hypot(tgt.x - tank.x, tgt.z - tank.z) <= (tank.radius || 0.37) + (tgt.radius || 0.37) + 0.45) {
+              hitSet.add(tgt);
+              this.damageTank(tgt, tank.damage, tank);
+              this.addParticles(tgt.x, 0.5, tgt.z, 10, '#ffffff', 4.5, 0.14, 7, 0.95);
+            }
+          }
+        }
+        const selfRecoil = Math.max(1, +(tank.hp * 0.10).toFixed(2));
+        tank.hp = Math.max(1, +(tank.hp - selfRecoil).toFixed(2));
+        this.addTextPopup(tank.x, tank.z - 0.35, `-${Math.round(selfRecoil)} RECOIL`, '#fca5a5');
+        window.BTW.Audio.shootHeavy();
+        this.shake = Math.max(this.shake, 0.18);
+      } else if (wType === 'sensor_cannon') {
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(mx, mz, 0.2, 0.95, 0.85, 3.4);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'sensor_round',
+          shotAtTime: this.elapsed || 0,
+          x: mx,
+          y: 0.45 * S,
+          z: mz,
+          angle: ang,
+          speed: 12.5 * spdMult,
+          damage: tank.damage,
+          color: '#2dd4bf',
+          size: 0.18,
+          bounces: 0,
+          life: 2.2,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
+      } else if (wType === 'archer_bow') {
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(mx, mz, 0.7, 1.0, 0.3, 3.0);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'archer_arrow',
+          originX: mx,
+          originZ: mz,
+          x: mx,
+          y: 0.46 * S,
+          z: mz,
+          angle: ang,
+          speed: 15.0 * spdMult,
+          damage: tank.damage,
+          color: '#bef264',
+          size: 0.14,
+          bounces: 0,
+          life: 2.4,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
       } else if (wType === 'boss') {
         this.fireBossPattern(tank, mx, mz, ang, S);
       } else {
@@ -4345,6 +4547,7 @@ window.BTW = window.BTW || {};
         if (p.speedBoostTimer > 0) p.speedBoostTimer = Math.max(0, p.speedBoostTimer - dt);
         if (p.netStuckTimer > 0) p.netStuckTimer = Math.max(0, p.netStuckTimer - dt);
         if (p.netSlowTimer > 0) p.netSlowTimer = Math.max(0, p.netSlowTimer - dt);
+        if (p.invisibleTimer > 0) p.invisibleTimer = Math.max(0, p.invisibleTimer - dt);
         if (this.updateTechEffects) this.updateTechEffects(p, dt);
         if (this.updateEnemyStatusEffects) this.updateEnemyStatusEffects(dt);
         const teamFR = this.getTeamBuff ? this.getTeamBuff(p, 'fireRateMult') : 1.0;
@@ -4376,7 +4579,7 @@ window.BTW = window.BTW || {};
           }
 
           const wType = p.def.weaponType || 'cannon';
-          if (wType === 'detonator_cannon') {
+          if (wType === 'detonator_cannon' || wType === 'splitter_cannon') {
             if (p.activeDetonatorBullet && (p.activeDetonatorBullet.life <= 0 || p.activeDetonatorBullet.detonated)) {
               p.activeDetonatorBullet = null;
             }
@@ -4656,6 +4859,24 @@ window.BTW = window.BTW || {};
       // 6. Update Mines
       this.updateMines(dt);
       this.updateFireZones(dt);
+      this.updatePotionZones(dt);
+      if (this.sensorGhosts && this.sensorGhosts.length > 0) {
+        for (const sg of this.sensorGhosts) sg.life -= dt;
+        this.sensorGhosts = this.sensorGhosts.filter((sg) => sg.life > 0);
+      }
+      // Record brief position history on enemies for Sensor Tank
+      for (const en of (this.enemies || [])) {
+        if (!en || en.dead) continue;
+        if (!en.posHistory) en.posHistory = [];
+        const lastSnap = en.posHistory[en.posHistory.length - 1];
+        const nowT = this.elapsed || 0;
+        if (!lastSnap || (nowT - lastSnap.t) >= 0.06) {
+          en.posHistory.push({ t: nowT, x: en.x, z: en.z, bodyAngle: en.bodyAngle || 0, turretAngle: en.turretAngle || 0 });
+          while (en.posHistory.length > 0 && (nowT - en.posHistory[0].t) > 3.5) {
+            en.posHistory.shift();
+          }
+        }
+      }
 
       // 7. Update Pickups
       this.updatePickups(dt);
@@ -4861,6 +5082,12 @@ window.BTW = window.BTW || {};
         if (e.fieldSlowTimer > 0) {
           e.fieldSlowTimer = Math.max(0, e.fieldSlowTimer - dt);
         }
+        if (e.potionSlowTimer > 0) {
+          e.potionSlowTimer = Math.max(0, e.potionSlowTimer - dt);
+        }
+        if (e.potionWeakenTimer > 0) {
+          e.potionWeakenTimer = Math.max(0, e.potionWeakenTimer - dt);
+        }
         if (e.burnTicksLeft > 0) {
           e.burnTickTimer = (e.burnTickTimer || 0) - dt;
           if (e.burnTickTimer <= 0) {
@@ -5011,19 +5238,19 @@ window.BTW = window.BTW || {};
         return;
       }
       let candidates = [];
-      if (this.player && !this.player.dead && !this.player.downed) {
+      if (this.player && !this.player.dead && !this.player.downed && !(this.player.invisibleTimer > 0)) {
         candidates.push(this.player);
       }
       if (this.remotePlayers) {
         for (const rp of this.remotePlayers.values()) {
-          if (!rp.dead && !rp.downed && rp.isTeammate) {
+          if (!rp.dead && !rp.downed && rp.isTeammate && !(rp.invisibleTimer > 0)) {
             candidates.push(rp);
           }
         }
       }
       if (!this.isTerritory && this.allies && this.allies.length > 0) {
         for (const al of this.allies) {
-          if (al && !al.dead && !al.isStationary) {
+          if (al && !al.dead && !al.isStationary && !(al.invisibleTimer > 0)) {
             candidates.push(al);
           }
         }
@@ -5098,7 +5325,7 @@ window.BTW = window.BTW || {};
           const step = e.fogStepVec;
           const lookAng = Math.atan2(step.mz, step.mx);
           e.turretAngle = rotateToward(e.turretAngle, lookAng, (isScout ? 7.5 : 4.5) * dt);
-          const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0);
+          const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
           const speedMult = isScout ? 1.05 : 0.85;
           this.moveTank(e, step.mx * e.speed * speedMult * slowMult, step.mz * e.speed * speedMult * slowMult, dt);
           return;
@@ -5302,7 +5529,7 @@ window.BTW = window.BTW || {};
         }
       }
 
-      const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0);
+      const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
       this.moveTank(e, moveX * e.speed * slowMult, moveZ * e.speed * slowMult, dt);
     }
 
@@ -5335,14 +5562,12 @@ window.BTW = window.BTW || {};
                 this.addParticles(b.destX, 0.45, b.destZ, isCalliope ? 4 : (isBig ? 26 : 12), '#ffaa33', isCalliope ? 2.6 : (isBig ? 6.5 : 4.5), isCalliope ? 0.08 : (isBig ? 0.22 : 0.16), isCalliope ? 6 : (isBig ? 12 : 10), 0.95);
               }
             }
-          } else if (b.kind === 'detonator_orb' && !b.detonated) {
-            b.detonated = true;
-            this.clearDetonatorRef(b);
-            this.triggerExplosion(b.x, b.z, b.splash || 2.4, b.damage, true, {
-              shooterTank: b.shooterTank || null,
-              shooterId: b.shooterId !== undefined ? b.shooterId : null,
-              owner: b.owner
-            });
+          } else if ((b.kind === 'detonator_orb' || b.kind === 'splitter_orb') && !b.detonated) {
+            this.detonateBullet(b);
+          } else if (b.kind === 'potion_orb') {
+            this.spawnPotionZone(b.x, b.z, b);
+          } else if (b.kind === 'sensor_round') {
+            this.resolveSensorHitAt(b.x, b.z, b);
           }
           this.clearDetonatorRef(b);
           continue;
@@ -5539,6 +5764,27 @@ window.BTW = window.BTW || {};
         }
 
         const stepDist = Math.hypot(b.vx, b.vz) * dt;
+        if (b.kind === 'boomerang') {
+          if (!b.returning) {
+            b.traveledOut = (b.traveledOut || 0) + stepDist;
+            if (b.traveledOut >= (b.maxOutDist || 8.0)) {
+              b.returning = true;
+              if (b.hitSet) b.hitSet.clear();
+            }
+          } else if (b.shooterTank && !b.shooterTank.dead) {
+            const dxR = b.shooterTank.x - b.x;
+            const dzR = b.shooterTank.z - b.z;
+            const dR = Math.hypot(dxR, dzR);
+            if (dR <= 0.65) {
+              b.life = 0;
+              continue;
+            }
+            const rAng = Math.atan2(dzR, dxR);
+            b.angle = rAng;
+            b.vx = Math.cos(rAng) * b.speed;
+            b.vz = Math.sin(rAng) * b.speed;
+          }
+        }
         const subSteps = Math.max(1, Math.ceil(stepDist / 0.22));
         const stepDt = dt / subSteps;
 
@@ -5597,6 +5843,38 @@ window.BTW = window.BTW || {};
           const tile = this.getTile(c, r);
 
           if (this.isSolidForBullet(tile.type)) {
+            if (b.kind === 'boomerang' && !b.returning) {
+              b.returning = true;
+              if (b.hitSet) b.hitSet.clear();
+              b.x = prevX;
+              b.z = prevZ;
+              if (b.shooterTank && !b.shooterTank.dead) {
+                const rAng = Math.atan2(b.shooterTank.z - b.z, b.shooterTank.x - b.x);
+                b.angle = rAng;
+                b.vx = Math.cos(rAng) * b.speed;
+                b.vz = Math.sin(rAng) * b.speed;
+              } else {
+                b.vx = -b.vx;
+                b.vz = -b.vz;
+              }
+              window.BTW.Audio.ricochet();
+              continue;
+            }
+            if (b.kind === 'potion_orb') {
+              this.spawnPotionZone(prevX, prevZ, b);
+              b.life = 0;
+              break;
+            }
+            if (b.kind === 'sensor_round') {
+              this.resolveSensorHitAt(prevX, prevZ, b);
+              b.life = 0;
+              break;
+            }
+            if (b.kind === 'splitter_orb') {
+              this.detonateBullet(b, prevX, prevZ);
+              b.life = 0;
+              break;
+            }
             if (b.splash > 0) {
               if (!b.detonated) {
                 b.detonated = true;
@@ -5922,6 +6200,21 @@ window.BTW = window.BTW || {};
               }
 
               let hitDmg = b.damage;
+              if (b.kind === 'archer_arrow' && b.originX !== undefined && b.originZ !== undefined) {
+                const travelDist = Math.hypot(b.x - b.originX, b.z - b.originZ);
+                hitDmg = +(hitDmg * (1.0 + Math.min(2.0, travelDist * 0.14))).toFixed(2);
+              }
+              if (b.kind === 'potion_orb') {
+                this.spawnPotionZone(b.x, b.z, b);
+              }
+              if (b.kind === 'sensor_round') {
+                this.resolveSensorHitAt(b.x, b.z, b, t);
+              }
+              if (b.kind === 'splitter_orb') {
+                this.detonateBullet(b, b.x, b.z);
+                b.life = 0;
+                break;
+              }
               if (tEff && tEff.has('Sidewall') && isSideArc) hitDmg *= 0.90;
               if (tEff && tEff.has('Alloy') && isBackArc) hitDmg *= 0.75;
 
@@ -6252,6 +6545,114 @@ window.BTW = window.BTW || {};
         }
       }
       this.fireZones = this.fireZones.filter((fz) => fz.life > 0);
+    }
+
+    spawnPotionZone(x, z, bullet) {
+      if (!this.potionZones) this.potionZones = [];
+      const eff = (bullet && bullet.potionEffect) || 'burn';
+      const colors = { burn: '#ff5522', freeze: '#38bdf8', slow: '#a855f7', weaken: '#eab308' };
+      const labels = { burn: 'BURN ZONE', freeze: 'FREEZE ZONE', slow: '50% SLOW', weaken: '50% WEAKEN' };
+      this.potionZones.push({
+        x,
+        z,
+        radius: (bullet && bullet.splash) || 2.1,
+        effect: eff,
+        color: colors[eff] || '#8b5cf6',
+        life: 3.0,
+        maxLife: 3.0,
+        tickTimer: 0.05,
+        owner: bullet ? bullet.owner : 'player',
+        team: bullet && bullet.shooterTank ? bullet.shooterTank.team : null,
+        shooterTank: bullet ? bullet.shooterTank : null,
+        damage: (bullet && bullet.damage) || 22
+      });
+      this.addTextPopup(x, z, labels[eff] || 'POTION!', colors[eff] || '#8b5cf6');
+      if (!this.isSimulator) {
+        this.addParticles(x, 0.35, z, 14, colors[eff] || '#8b5cf6', 4.5, 0.16, 7, 0.95);
+      }
+    }
+
+    updatePotionZones(dt) {
+      if (!this.potionZones || this.potionZones.length === 0) return;
+      for (const pz of this.potionZones) {
+        pz.life -= dt;
+        pz.tickTimer -= dt;
+        if (!this.isSimulator && Math.random() < 0.35) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = Math.random() * (pz.radius * 0.85);
+          this.addParticles(pz.x + Math.cos(ang) * r, 0.16, pz.z + Math.sin(ang) * r, 1, pz.color, 1.4, 0.16, 3, 0.9);
+        }
+        if (pz.tickTimer <= 0) {
+          pz.tickTimer += 0.25;
+          const alliesList = [this.player, ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : [])].filter(Boolean);
+          const targets = this.isSimulator
+            ? (this.simTanks || this.enemies).filter((t) => t && !t.dead && (!pz.team || t.team !== pz.team))
+            : (pz.owner === 'player'
+              ? (this.isDuel ? alliesList.filter((t) => t !== this.player) : this.enemies)
+              : alliesList);
+          for (const t of targets) {
+            if (!t || t.dead || t.downed || t === pz.shooterTank) continue;
+            if (Math.hypot(t.x - pz.x, t.z - pz.z) <= pz.radius + (t.radius || 0.35)) {
+              if (pz.effect === 'burn') {
+                t.burnDmg = Math.max(2, +(pz.damage * 0.35).toFixed(2));
+                t.burnTicksLeft = 4;
+                t.burnTickTimer = 0.25;
+                t.burnSource = pz.shooterTank || null;
+              } else if (pz.effect === 'freeze') {
+                t.freezeTimer = Math.max(t.freezeTimer || 0, 0.45);
+              } else if (pz.effect === 'slow') {
+                t.potionSlowTimer = Math.max(t.potionSlowTimer || 0, 0.45);
+              } else if (pz.effect === 'weaken') {
+                t.potionWeakenTimer = Math.max(t.potionWeakenTimer || 0, 0.45);
+              }
+            }
+          }
+        }
+      }
+      this.potionZones = this.potionZones.filter((pz) => pz.life > 0);
+    }
+
+    resolveSensorHitAt(x, z, bullet, directTarget = null) {
+      if (!this.sensorGhosts) this.sensorGhosts = [];
+      const shotAt = bullet.shotAtTime || 0;
+      const pool = this.isSimulator ? (this.simTanks || this.enemies) : (bullet.owner === 'player' ? this.enemies : [this.player]);
+      const hitRadius = 0.72;
+      for (const t of (pool || [])) {
+        if (!t || t.dead || t.downed || t === bullet.shooterTank) continue;
+        if (t === directTarget) {
+          this.sensorGhosts.push({
+            x: t.x,
+            z: t.z,
+            bodyAngle: t.bodyAngle || 0,
+            turretAngle: t.turretAngle || 0,
+            def: t.def || {},
+            life: 1.4,
+            maxLife: 1.4
+          });
+          continue;
+        }
+        const hist = Array.isArray(t.posHistory) ? t.posHistory : [];
+        let matchedSnap = null;
+        for (const snap of hist) {
+          if (snap.t >= shotAt && Math.hypot(snap.x - x, snap.z - z) <= hitRadius + (t.radius || 0.37)) {
+            matchedSnap = snap;
+            break;
+          }
+        }
+        if (matchedSnap) {
+          this.damageTank(t, bullet.damage, bullet.shooterTank);
+          this.sensorGhosts.push({
+            x: matchedSnap.x,
+            z: matchedSnap.z,
+            bodyAngle: matchedSnap.bodyAngle,
+            turretAngle: matchedSnap.turretAngle,
+            def: t.def || {},
+            life: 1.4,
+            maxLife: 1.4
+          });
+          this.addTextPopup(matchedSnap.x, matchedSnap.z, 'SENSOR HIT!', '#2dd4bf');
+        }
+      }
     }
 
     updatePickups(dt) {

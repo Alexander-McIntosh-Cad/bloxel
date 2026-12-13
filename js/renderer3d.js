@@ -493,12 +493,13 @@ window.BTW = window.BTW || {};
     },
 
     drawBox(wx, wy, wz, sx, sy, sz, angle, texName, colorHex, alpha = 1.0, emissive = 0.0, pitch = 0) {
-      this.gl.depthMask(alpha >= 0.99);
+      const effAlpha = alpha * (this._tankAlpha !== undefined ? this._tankAlpha : 1.0);
+      this.gl.depthMask(effAlpha >= 0.99);
       this.bindGeom('cube');
       this.bindTex(texName);
       this.setModel(wx, wy, wz, sx, sy, sz, angle || 0, pitch || 0);
       const c = this.rgb(colorHex);
-      this.gl.uniform4f(this.locs.uColor, c[0], c[1], c[2], alpha);
+      this.gl.uniform4f(this.locs.uColor, c[0], c[1], c[2], effAlpha);
       this.gl.uniform1f(this.locs.uEmissive, emissive);
       this.gl.drawArrays(this.gl.TRIANGLES, 0, 36);
     },
@@ -558,8 +559,12 @@ window.BTW = window.BTW || {};
         equippedParts = null,
         gunPart = null,
         turretPart = null,
-        repairCore = false
+        repairCore = false,
+        alpha = 1.0
       } = opts;
+      const prevTankAlpha = this._tankAlpha;
+      this._tankAlpha = alpha;
+      try {
       const effTurretAngle = fixedHull ? bodyAngle : turretAngle;
       const effGunPart = gunPart || (equippedParts && equippedParts.gun) || (weaponType === 'vulcan' ? 'gun_vulcan' : (weaponType === 'howitzer' ? 'gun_howitzer' : (weaponType === 'stalker' ? 'gun_stalker' : 'gun_standard')));
       const effTurretPart = turretPart || (equippedParts && equippedParts.turret) || 'turret_standard';
@@ -1873,6 +1878,9 @@ window.BTW = window.BTW || {};
           this.drawPart(x, ty, z, turretAngle, -0.32 * S, 0.06 * S, oz, 0.09 * S, 0.09 * S, 0.09 * S, 'steel', '#2a3a4c', 0.9);
           this.drawPart(x, ty, z, turretAngle,  0.32 * S, 0.06 * S, oz, 0.09 * S, 0.09 * S, 0.09 * S, 'steel', '#2a3a4c', 0.9);
         }
+      }
+      } finally {
+        this._tankAlpha = prevTankAlpha !== undefined ? prevTankAlpha : 1.0;
       }
     },
 

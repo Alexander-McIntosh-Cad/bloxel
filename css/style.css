@@ -669,6 +669,27 @@ button, input, select, textarea {
   border-color: #7c3b4c;
 }
 
+.boss-thumb-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.boss-tank-thumb {
+  width: 66px;
+  height: 36px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+
+.level-card.locked .boss-tank-thumb {
+  opacity: 0.45;
+  filter: grayscale(0.5);
+}
+
 .level-star-dots {
   display: flex;
   align-items: center;

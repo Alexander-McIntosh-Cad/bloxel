@@ -158,7 +158,7 @@ window.BTW = window.BTW || {};
 
           const unlockedSet = new Set([starterId]);
           for (const t of tanks) {
-            if (t.cost === 0 && !t.isPremium) unlockedSet.add(t.id);
+            if (t.cost === 0 && !t.isPremium && !t.unlockCampaignLevel) unlockedSet.add(t.id);
           }
           if (Array.isArray(parsedObj.unlockedTanks)) {
             for (const id of parsedObj.unlockedTanks) {
@@ -368,6 +368,7 @@ window.BTW = window.BTW || {};
       if (!this.previewTankId || !window.BTW.Data.TANKS.some((t) => t.id === this.previewTankId) || hasLegacy) {
         this.previewTankId = this.saveData.selectedTank;
       }
+      this.syncCampaignTankUnlocks(false);
     },
 
     resetAllProgress() {
@@ -1992,11 +1993,27 @@ window.BTW = window.BTW || {};
       }
 
       const tabStandard = document.getElementById('btn-tab-standard');
+      const tabCampaign = document.getElementById('btn-tab-campaign');
+      const tabAi = document.getElementById('btn-tab-ai');
       const tabPremium = document.getElementById('btn-tab-premium');
       if (tabStandard) {
         tabStandard.addEventListener('click', () => {
           window.BTW.Audio.uiClick();
           this.selectedRosterCategory = 'standard';
+          this.renderHangarUI();
+        });
+      }
+      if (tabCampaign) {
+        tabCampaign.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          this.selectedRosterCategory = 'campaign';
+          this.renderHangarUI();
+        });
+      }
+      if (tabAi) {
+        tabAi.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          this.selectedRosterCategory = 'ai';
           this.renderHangarUI();
         });
       }
@@ -3154,24 +3171,6 @@ window.BTW = window.BTW || {};
     // ================= HANGAR UI =================
     renderHangarUI() {
       this.updateTopCurrencyUI();
-      const isPremMode = this.selectedRosterCategory === 'premium';
-      const tabStd = document.getElementById('btn-tab-standard');
-      const tabPrem = document.getElementById('btn-tab-premium');
-      if (tabStd) {
-        tabStd.className = isPremMode ? 'btn btn-sm' : 'btn btn-sm btn-gold active';
-      }
-      if (tabPrem) {
-        tabPrem.className = isPremMode ? 'btn btn-sm btn-gold active' : 'btn btn-sm';
-      }
-
-      const titleEl = document.getElementById('hangar-roster-title');
-      if (titleEl) {
-        titleEl.textContent = isPremMode ? '⭐ Premium Prototypes' : 'Standard Armory';
-      }
-
-      const rosterEl = document.getElementById('tank-roster');
-      rosterEl.innerHTML = '';
-
       const allTanks = window.BTW.Data.TANKS || [];
       const isAvail = window.BTW.Data.isTankAvailable || (() => true);
       const isPremReadyOrOwned = (t) => {
@@ -3180,23 +3179,73 @@ window.BTW = window.BTW || {};
         const frags = (this.saveData.tankFragments && this.saveData.tankFragments[t.id]) || 0;
         return unlocked || frags >= 5 || !!this.saveData.infiniteCoins;
       };
+      const isAiUnlocked = (t) => {
+        if (!t.unlockKills) return false;
+        return this.saveData.unlockedTanks.includes(t.id) || this.isTankKillUnlocked(t);
+      };
+      const isCampaignTank = (t) => !!t.unlockCampaignLevel;
+      const isStandardTank = (t) => !t.isPremium && !t.unlockKills && !t.unlockCampaignLevel;
+
+      const stdCount = allTanks.filter(t => isAvail(t.id) && isStandardTank(t)).length;
+      const campCount = allTanks.filter(t => isAvail(t.id) && isCampaignTank(t)).length;
+      const readyAiCount = allTanks.filter(t => isAvail(t.id) && !!t.unlockKills && isAiUnlocked(t)).length;
       const readyPremCount = allTanks.filter(t => isAvail(t.id) && t.isPremium && isPremReadyOrOwned(t)).length;
+
+      const tabStd = document.getElementById('btn-tab-standard');
+      const tabCamp = document.getElementById('btn-tab-campaign');
+      const tabAi = document.getElementById('btn-tab-ai');
+      const tabPrem = document.getElementById('btn-tab-premium');
+
+      let cat = this.selectedRosterCategory || 'standard';
+      if (cat === 'premium' && readyPremCount <= 0) cat = 'standard';
+      if (cat === 'ai' && readyAiCount <= 0) cat = 'standard';
+      if (cat === 'campaign' && campCount <= 0) cat = 'standard';
+      this.selectedRosterCategory = cat;
+
+      if (tabStd) {
+        tabStd.className = cat === 'standard' ? 'btn btn-sm btn-gold active' : 'btn btn-sm';
+        tabStd.textContent = `STANDARD (${stdCount})`;
+      }
+      if (tabCamp) {
+        tabCamp.style.display = campCount > 0 ? '' : 'none';
+        tabCamp.className = cat === 'campaign' ? 'btn btn-sm btn-gold active' : 'btn btn-sm';
+        tabCamp.textContent = `CAMPAIGN (${campCount})`;
+      }
+      if (tabAi) {
+        tabAi.style.display = readyAiCount > 0 ? '' : 'none';
+        tabAi.className = cat === 'ai' ? 'btn btn-sm btn-gold active' : 'btn btn-sm';
+        tabAi.textContent = `AI TANKS (${readyAiCount})`;
+      }
       if (tabPrem) {
         tabPrem.style.display = readyPremCount > 0 ? '' : 'none';
+        tabPrem.className = cat === 'premium' ? 'btn btn-sm btn-gold active' : 'btn btn-sm';
         tabPrem.textContent = `⭐ PREMIUMS (${readyPremCount})`;
       }
-      const effectivePremMode = isPremMode && readyPremCount > 0;
-      if (isPremMode && !effectivePremMode) {
-        this.selectedRosterCategory = 'standard';
+
+      const titleEl = document.getElementById('hangar-roster-title');
+      if (titleEl) {
+        titleEl.textContent = cat === 'premium'
+          ? '⭐ Premium Prototypes'
+          : (cat === 'ai'
+            ? 'Captured AI Tanks'
+            : (cat === 'campaign' ? 'Campaign Boss Unlocks' : 'Standard Armory'));
       }
+
+      const rosterEl = document.getElementById('tank-roster');
+      rosterEl.innerHTML = '';
+
       const sheetCfg = window.BTW.Data.SHEET_TEST_CONFIG;
       if (sheetCfg && sheetCfg.enabled) {
         if (!isAvail(this.previewTankId)) this.previewTankId = 'rookie';
         if (this.saveData && !isAvail(this.saveData.selectedTank)) this.saveData.selectedTank = 'rookie';
       }
-      const visibleTanks = allTanks.filter(t =>
-        isAvail(t.id) && (effectivePremMode ? (!!t.isPremium && isPremReadyOrOwned(t)) : !t.isPremium)
-      );
+      const visibleTanks = allTanks.filter((t) => {
+        if (!isAvail(t.id)) return false;
+        if (cat === 'premium') return !!t.isPremium && isPremReadyOrOwned(t);
+        if (cat === 'ai') return !!t.unlockKills && isAiUnlocked(t);
+        if (cat === 'campaign') return isCampaignTank(t);
+        return isStandardTank(t);
+      });
 
       for (const t of visibleTanks) {
         const unlocked = this.saveData.unlockedTanks.includes(t.id);
@@ -3217,6 +3266,10 @@ window.BTW = window.BTW || {};
           tagText = 'OWNED';
         } else if (t.isPremium) {
           tagText = canAssemble ? 'READY (5/5)' : `🧩 ${frags} / 5`;
+        } else if (t.unlockCampaignLevel) {
+          tagText = `W${t.unlockWorld || Math.ceil(t.unlockCampaignLevel / 6)} BOSS • LVL ${t.unlockCampaignLevel}`;
+        } else if (t.unlockKills && !this.isTankKillUnlocked(t)) {
+          tagText = `${this.getAiTankKills(t)}/${t.unlockKills} KILLS`;
         } else {
           tagText = t.cost + ' COINS';
         }
@@ -3305,6 +3358,8 @@ window.BTW = window.BTW || {};
 
       const buyBtn = document.getElementById('btn-buy-tank');
       const playRow = document.getElementById('play-buttons-row');
+      if (def.unlockCampaignLevel && !this.isCampaignTankUnlocked(def) && !this.saveData.infiniteCoins) return;
+      if (!this.isTankKillUnlocked(def)) return;
       const canAffordTank = this.saveData.infiniteCoins || this.saveData.coins >= def.cost;
       if (isUnlocked) {
         buyBtn.style.display = 'none';
@@ -3326,9 +3381,27 @@ window.BTW = window.BTW || {};
       } else {
         buyBtn.style.display = 'inline-flex';
         if (playRow) playRow.style.display = 'none';
-        buyBtn.className = 'btn btn-gold tp-unlock-btn';
-        buyBtn.textContent = `ORDER TANK (${def.cost} COINS)`;
-        buyBtn.disabled = !canAffordTank;
+        if (def.unlockCampaignLevel) {
+          const bossCleared = this.isCampaignTankUnlocked(def);
+          if (!bossCleared && !this.saveData.infiniteCoins) {
+            buyBtn.textContent = `LOCKED (WORLD ${def.unlockWorld || Math.ceil(def.unlockCampaignLevel / 6)} BOSS • LVL ${def.unlockCampaignLevel})`;
+            buyBtn.className = 'btn tp-unlock-btn';
+            buyBtn.disabled = true;
+          } else {
+            buyBtn.className = 'btn btn-gold tp-unlock-btn';
+            buyBtn.textContent = 'UNLOCK TANK (FREE)';
+            buyBtn.disabled = false;
+          }
+        } else if (def.unlockKills && !this.isTankKillUnlocked(def)) {
+          const kills = this.getAiTankKills(def);
+          buyBtn.textContent = `LOCKED (${kills}/${def.unlockKills} KILLS)`;
+          buyBtn.className = 'btn tp-unlock-btn';
+          buyBtn.disabled = true;
+        } else {
+          buyBtn.className = 'btn btn-gold tp-unlock-btn';
+          buyBtn.textContent = `ORDER TANK (${def.cost} COINS)`;
+          buyBtn.disabled = !canAffordTank;
+        }
       }
 
       const upListEl = document.getElementById('upgrade-list');
@@ -3482,6 +3555,8 @@ window.BTW = window.BTW || {};
         return;
       }
 
+      if (def.unlockCampaignLevel && !this.isCampaignTankUnlocked(def) && !this.saveData.infiniteCoins) return;
+      if (!this.isTankKillUnlocked(def)) return;
       const canAffordTank = this.saveData.infiniteCoins || this.saveData.coins >= def.cost;
       if (!canAffordTank) return;
       if (!this.saveData.infiniteCoins) {
@@ -4342,6 +4417,53 @@ window.BTW = window.BTW || {};
       return next;
     },
 
+    getAiTankKills(def) {
+      if (!def || !Array.isArray(def.unlockEnemyCodes) || def.unlockEnemyCodes.length === 0) return 0;
+      const killLog = (this.saveData && this.saveData.enemyKillLog) || {};
+      let total = 0;
+      for (const code of def.unlockEnemyCodes) {
+        if (typeof killLog[code] === 'number' && Number.isFinite(killLog[code])) {
+          total += killLog[code];
+        } else {
+          const prefix = `${code}__`;
+          for (const [k, v] of Object.entries(killLog)) {
+            if (k.startsWith(prefix)) total += (Number(v) || 0);
+          }
+        }
+      }
+      return total;
+    },
+
+    isCampaignTankUnlocked(def) {
+      if (!def || !def.unlockCampaignLevel) return true;
+      const lvl = def.unlockCampaignLevel;
+      const stars = (this.saveData && this.saveData.levelStars && this.saveData.levelStars[lvl]) || 0;
+      const unlockedLvl = (this.saveData && this.saveData.unlockedLevel) || 1;
+      return stars > 0 || unlockedLvl > lvl;
+    },
+
+    syncCampaignTankUnlocks(shouldSave = true) {
+      if (!this.saveData || !window.BTW || !window.BTW.Data || !Array.isArray(window.BTW.Data.TANKS)) return [];
+      if (!Array.isArray(this.saveData.unlockedTanks)) this.saveData.unlockedTanks = ['rookie'];
+      const newlyUnlocked = [];
+      for (const t of window.BTW.Data.TANKS) {
+        if (!t.unlockCampaignLevel) continue;
+        if (this.saveData.unlockedTanks.includes(t.id)) continue;
+        if (this.isCampaignTankUnlocked(t)) {
+          this.saveData.unlockedTanks.push(t.id);
+          newlyUnlocked.push(t);
+        }
+      }
+      if (newlyUnlocked.length > 0 && shouldSave) this.save();
+      return newlyUnlocked;
+    },
+
+    isTankKillUnlocked(def) {
+      if (!def || !def.unlockKills) return true;
+      if (this.saveData && this.saveData.infiniteCoins) return true;
+      return this.getAiTankKills(def) >= def.unlockKills;
+    },
+
     addLifetimeKill(tank) {
       if (!this.saveData) return;
       this.saveData.totalKills = (this.saveData.totalKills || 0) + 1;
@@ -4349,6 +4471,15 @@ window.BTW = window.BTW || {};
         if (!this.saveData.enemyKillLog || typeof this.saveData.enemyKillLog !== 'object') {
           this.saveData.enemyKillLog = {};
         }
+        if (this.saveData.enemyKillLog[tank.code] === undefined) {
+          let legacySum = 0;
+          const prefix = `${tank.code}__`;
+          for (const [k, v] of Object.entries(this.saveData.enemyKillLog)) {
+            if (k.startsWith(prefix)) legacySum += (Number(v) || 0);
+          }
+          this.saveData.enemyKillLog[tank.code] = legacySum;
+        }
+        this.saveData.enemyKillLog[tank.code] = (this.saveData.enemyKillLog[tank.code] || 0) + 1;
         const tags = (Array.isArray(tank.upgradeTags) && tank.upgradeTags.length > 0) ? tank.upgradeTags : ['stock'];
         for (const tag of tags) {
           const key = `${tank.code}__${tag}`;
@@ -4356,6 +4487,11 @@ window.BTW = window.BTW || {};
         }
       }
       this.save();
+    },
+
+    getPlayerTankThumbnail(def) {
+      if (!def || !def.id) return '';
+      return this.getEnemyTankThumbnail(`player_${def.id}`, def, 'stock', {});
     },
 
     getEnemyTankThumbnail(logKey, def, vKey, vm) {
@@ -4912,13 +5048,21 @@ window.BTW = window.BTW || {};
 
         const card = document.createElement('div');
         card.className = `level-card${unlocked ? '' : ' locked'}${isNext ? ' next-level' : ''}${lvl.isBoss ? ' boss-level' : ''}`;
+        let bossThumbHtml = '';
+        if (lvl.isBoss) {
+          const rewardTank = (window.BTW.Data.TANKS || []).find((t) => t.unlockCampaignLevel === lvl.id);
+          const thumbUrl = rewardTank ? this.getPlayerTankThumbnail(rewardTank) : '';
+          if (thumbUrl) {
+            bossThumbHtml = `<img class="boss-tank-thumb" src="${thumbUrl}" alt="${rewardTank.name}">`;
+          }
+        }
         card.innerHTML = `
           <div class="level-star-dots">${dotsHtml}</div>
           <div class="level-num">
             <span>${lvl.id}</span>
             ${lvl.isBoss ? '<span class="boss-tag">BOSS</span>' : ''}
           </div>
-          <div style="min-height:10px;"></div>
+          ${bossThumbHtml ? `<div class="boss-thumb-wrap">${bossThumbHtml}</div>` : '<div style="min-height:10px;"></div>'}
         `;
         card.addEventListener('click', () => {
           if (!unlocked) return;
@@ -5369,13 +5513,19 @@ window.BTW = window.BTW || {};
 
         const missionBonus = Math.max(1, Math.round(this.currentLevel.reward * 0.5));
         this.addCoins(missionBonus);
+        const newlyUnlockedCampaignTanks = this.syncCampaignTankUnlocks(true);
 
-        this.showResultModal(true, stars, [
+        const resultLines = [
           `Mission Complete: ${this.currentLevel.name}`,
           `Mission Reward: +${missionBonus} Coins`,
           `Battle Loot: +${this.sim.coinsEarned} Coins`,
           `Clear Time: ${this.sim.elapsed.toFixed(1)}s`
-        ]);
+        ];
+        for (const unlockedTank of newlyUnlockedCampaignTanks) {
+          resultLines.push(`🎉 TANK UNLOCKED: ${unlockedTank.name}!`);
+        }
+
+        this.showResultModal(true, stars, resultLines);
       }
     },
 
@@ -6352,6 +6502,41 @@ window.BTW = window.BTW || {};
         }
       }
 
+      // 3c. Potion Tank 3s Lingering AoE Ground Zones
+      if (sim.potionZones && sim.potionZones.length > 0) {
+        const nowT = performance.now() * 0.001;
+        for (const pz of sim.potionZones) {
+          const fade = Math.max(0.2, Math.min(1.0, pz.life / (pz.maxLife || 3.0)));
+          const pulse = 0.92 + 0.08 * Math.sin(nowT * 8.0 + pz.x + pz.z);
+          const sz = (pz.radius || 2.1) * 1.75 * pulse;
+          R.drawQuad(pz.x, 0.028, pz.z, sz, sz, nowT * 0.6, 'white', pz.color || '#8b5cf6', 0.36 * fade, 0.85);
+        }
+      }
+
+      // 3d. Sensor Tank Translucent Hit Afterimages
+      if (sim.sensorGhosts && sim.sensorGhosts.length > 0) {
+        for (const sg of sim.sensorGhosts) {
+          const fade = Math.max(0.12, Math.min(1.0, sg.life / (sg.maxLife || 1.4)));
+          const gd = sg.def || {};
+          R.drawTank({
+            x: sg.x,
+            z: sg.z,
+            bodyAngle: sg.bodyAngle || 0,
+            turretAngle: sg.turretAngle || 0,
+            recoil: 0,
+            trackScroll: 0,
+            hullColor: gd.hullColor || '#2dd4bf',
+            trimColor: gd.trimColor || '#0f766e',
+            turretColor: gd.turretColor || '#5eead4',
+            weaponType: gd.weaponType || 'cannon',
+            hullStyle: gd.hullStyle || 'standard',
+            fixedHull: !!gd.fixedHull,
+            useCamo: !!gd.useCamo,
+            alpha: 0.42 * fade
+          });
+        }
+      }
+
       // 4. Pickups (Spinning Coins, Medkits, Shields, Keys)
       for (const pk of sim.pickups) {
         const py = 0.28 + Math.sin(pk.bob) * 0.08;
@@ -6465,7 +6650,8 @@ window.BTW = window.BTW || {};
           netStuck: !!(p.netStuckTimer > 0),
           isSieged: !!p.isSieged,
           siegeProgress: p.siegeProgress || 0,
-          equippedParts: p.equippedParts || this.getTankParts(p.def ? p.def.id : 'rookie')
+          equippedParts: p.equippedParts || this.getTankParts(p.def ? p.def.id : 'rookie'),
+          alpha: (p.invisibleTimer > 0) ? 0.25 : 1.0
         });
       }
 
