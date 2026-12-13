@@ -291,9 +291,16 @@
 
         <!-- Open Lobbies Browser -->
         <div id="mp-lobby-browser" style="background:#121a27; border:2px solid #2d3e58; border-radius:6px; padding:10px 12px; text-align:left;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px;">
             <div style="font-weight:800; font-size:13px; color:#7dd3fc;">JOINABLE LOBBIES</div>
-            <button id="btn-refresh-lobbies" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px;">REFRESH</button>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button id="btn-toggle-code-join" type="button" class="btn btn-sm" style="padding:4px 8px; font-size:11px;" title="Join by 4-letter code">CODE</button>
+              <button id="btn-refresh-lobbies" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px;">REFRESH</button>
+            </div>
+          </div>
+          <div id="code-join-row" style="display:none; gap:6px; align-items:center; margin-bottom:8px;">
+            <input id="input-join-code" type="text" maxlength="4" placeholder="CODE" style="width:96px; text-align:center; font-family:'Press Start 2P', 'Silkscreen', monospace; font-size:13px; letter-spacing:2px; padding:5px 6px; border-radius:4px; background:#0c121c; border:2px solid #3c4f70; color:#fff; text-transform:uppercase;" />
+            <button id="btn-join-room" type="button" class="btn btn-sm btn-blue" style="padding:5px 10px; font-size:11px;">JOIN</button>
           </div>
           <div id="mp-lobby-list" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;">
             <div style="font-size:12px; color:#8fa6bf; padding:8px 4px;">Searching for open lobbies...</div>
@@ -343,7 +350,8 @@
         <!-- Mode Selector -->
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
           <div style="font-size:13px; font-weight:900; color:#fff; text-transform:uppercase;">Squad Roster (<span id="party-member-count">1</span> Players)</div>
-          <div style="display:flex; align-items:center; gap:6px;">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+            <button id="btn-copy-code" type="button" class="btn btn-sm" style="padding:4px 8px; font-size:11px; color:var(--accent-gold);" title="Copy 4-letter room code">CODE: ----</button>
             <span style="font-size:11px; font-weight:800; color:var(--text-muted);">MODE:</span>
             <select id="sel-party-mode" class="btn btn-sm btn-purple" style="font-size:11px; padding:4px 8px; cursor:pointer;">
               <option value="coop">CO-OP SURVIVAL</option>

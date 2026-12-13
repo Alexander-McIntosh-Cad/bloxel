@@ -1860,6 +1860,21 @@ window.BTW = window.BTW || {};
         );
       };
 
+      const btnToggleCodeJoin = document.getElementById('btn-toggle-code-join');
+      if (btnToggleCodeJoin) {
+        btnToggleCodeJoin.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          const row = document.getElementById('code-join-row');
+          if (!row) return;
+          const nextShow = row.style.display === 'none' || !row.style.display;
+          row.style.display = nextShow ? 'flex' : 'none';
+          if (nextShow) {
+            const inp = document.getElementById('input-join-code');
+            if (inp) inp.focus();
+          }
+        });
+      }
+
       const btnJoinRoom = document.getElementById('btn-join-room');
       if (btnJoinRoom) {
         btnJoinRoom.addEventListener('click', () => {
@@ -1891,7 +1906,7 @@ window.BTW = window.BTW || {};
             if (navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard.writeText(code).then(() => {
                 btnCopyCode.textContent = 'COPIED!';
-                setTimeout(() => { btnCopyCode.textContent = 'COPY'; }, 1500);
+                setTimeout(() => { btnCopyCode.textContent = `CODE: ${code}`; }, 1500);
               }).catch(() => {
                 prompt('Squad Room Code:', code);
               });
@@ -2519,6 +2534,8 @@ window.BTW = window.BTW || {};
 
       const codeBadge = document.getElementById('party-code-badge');
       if (codeBadge) codeBadge.textContent = net.myRoomCode || '----';
+      const copyCodeBtn = document.getElementById('btn-copy-code');
+      if (copyCodeBtn) copyCodeBtn.textContent = `CODE: ${net.myRoomCode || '----'}`;
 
       const modeSel = document.getElementById('sel-party-mode');
       const curMode = net.selectedMode || 'coop';
