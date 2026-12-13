@@ -1,0 +1,18 @@
+{
+  "name": "bloxel",
+  "version": "1.0.5",
+  "description": "Bloxel - 3D Tactical Tank Combat",
+  "private": true,
+  "scripts": {
+    "build:www": "node scripts/build_www.js",
+    "cap:sync": "npm run build:www && npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

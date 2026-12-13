@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="screen-orientation" content="landscape" />
+  <title>Bloxel</title>
+  <link rel="icon" href="data:," />
+  <style>html, body { margin: 0; padding: 0; background: #090d14; color: #fff; overflow: hidden; }</style>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" /></noscript>
+</head>
+<body>
+  <div id="game-container">
+    <!-- MOBILE ORIENTATION NOTICE (Active in Portrait mode) -->
+    <div id="orientation-lock-screen">
+      <div class="orient-box">
+        <div class="orient-phone-anim">
+          <div class="orient-phone"></div>
+        </div>
+        <div class="orient-title">ROTATE YOUR DEVICE</div>
+        <div class="orient-desc">Please turn your device horizontally (Landscape) for the best combat experience.</div>
+      </div>
+    </div>
+    
+    <!-- 3D WebGL Voxel Battlefield & Hangar Canvas -->
+    <canvas id="gl-canvas"></canvas>
+    <!-- 2D Tactical Overlay Canvas (Damage Popups, Sightlines, Reticle) -->
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- Global Top Bar (Hangar & Level Select) -->
+    <header id="top-bar" class="interactive hidden" style="display:none !important;">
+      <div class="brand-mini">
+        <div class="logo-badge">BLOXEL</div>
+      </div>
+      <!-- Persistent Squad Ribbon in Top Bar when in party -->
+      <div id="party-top-ribbon" class="party-top-ribbon" style="display:none;">
+        <span class="party-pill-tag">SQUAD <b id="ribbon-code">----</b></span>
+        <span id="ribbon-count" class="party-pill-members">1 Player</span>
+        <button id="btn-ribbon-lobby" class="btn btn-sm btn-purple">SQUAD LOBBY</button>
+        <button id="btn-ribbon-ready" class="btn btn-sm btn-gold">READY</button>
+      </div>
+      <div class="currency-group" style="display:none !important;">
+        <div class="currency-pill" id="pill-stars" title="Campaign Stars" style="display:none !important;">
+          <span class="star-dot">&#9733;</span>
+          <span id="ui-stars">0 / 36</span>
+        </div>
+        <div class="currency-pill" id="pill-coins" title="Coins" style="display:none !important;">
+          <span class="coin-dot"></span>
+          <span id="ui-coins">0</span>
+        </div>
+        <button id="btn-open-missions" class="btn btn-sm btn-purple" title="Combat Missions & Premium Fragments" style="display:none !important;">📜 MISSIONS</button>
+        <button id="btn-open-leaderboard" class="btn btn-sm btn-gold" title="Co-Op Map Leaderboards" style="display:none !important;">LEADERBOARDS</button>
+        <button id="btn-open-settings" class="btn btn-sm btn-gold" title="Settings" style="display:none !important;">⚙️ / 🔑</button>
+        <button id="btn-mute" class="btn btn-sm" style="display:none !important;">SFX: ON</button>
+      </div>
+    </header>
+    
+    <!-- MASTER PERSISTENT TABS HEADER (PLAY / TANKS / SIM + Profile/Coins/Settings) -->
+    <header id="mm-top-header" class="mm-top-header-row interactive">
+      <!-- Really big tabs taking up more than 50% of the room on top -->
+      <div class="mm-top-tabs-bar">
+        <button id="mm-btn-play" class="mm-top-tab mm-tab-play active" title="Choose Battle Mode">
+          <span class="mm-tab-text">PLAY</span>
+        </button>
+        <button id="mm-btn-tanks" class="mm-top-tab mm-tab-tanks" title="Tank Armory, Upgrades & Roster">
+          <span class="mm-tab-text">TANKS</span>
+        </button>
+        <button id="mm-btn-sim" class="mm-top-tab mm-tab-sim" title="Tank Battle Simulator">
+          <span class="mm-tab-text">SIM</span>
+        </button>
+      </div>
+
+      <!-- Top Right Cluster: Coins & Settings Gear + Profile Connected to Top Right -->
+      <div class="mm-top-right-cluster">
+        <div class="mm-quick-actions-row">
+          <!-- Coins Pill -->
+          <div class="currency-pill mm-coins-pill" id="mm-pill-coins" title="Coins">
+            <svg class="voxel-pickup-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <rect x="3" y="13" width="11" height="2" fill="#7a5500"/>
+              <rect x="13" y="3" width="2" height="11" fill="#996b00"/>
+              <rect x="13" y="13" width="2" height="2" fill="#5c3f00"/>
+              <rect x="1" y="1" width="12" height="12" fill="#ffcc22"/>
+              <rect x="2" y="2" width="10" height="10" fill="#fff08a"/>
+              <rect x="4" y="4" width="6" height="6" fill="#e0a800"/>
+              <rect x="5" y="4" width="3" height="4" fill="#fff5b5"/>
+            </svg>
+            <span id="mm-ui-coins">0</span>
+          </div>
+
+          <!-- Settings Gear Button -->
+          <button id="mm-btn-settings" class="mm-gear-btn" title="Settings">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Profile & Missions Unit: Connected flush to top right -->
+        <div class="mm-profile-card">
+          <!-- Top: Level Up Bar connected to top right, hard edges, chamfer on bottom -->
+          <div class="mm-profile-badge-top" id="mm-profile-level-btn" title="Player Level & Combat XP Progress">
+            <div class="mm-level-fill" id="mm-level-fill" style="width: 80%;"></div>
+            <span class="mm-profile-name" id="mm-profile-name">COMMANDER</span>
+            <span class="mm-profile-level" id="mm-profile-level">LvL 4</span>
+          </div>
+
+          <!-- Bottom: Missions button extending down from less-wide chamfer area with ONLY progress number -->
+          <button id="mm-btn-active-mission" class="mm-profile-badge-bot mm-mission-card-btn" title="Combat Missions (Click to View All)">
+            <div class="mm-progress-track">
+              <div class="mm-progress-fill" id="mm-progress-fill" style="width: 80%;"></div>
+            </div>
+            <span class="mm-progress-num" id="mm-progress-num">10/10</span>
+            <span id="mm-mission-tag" style="display:none;"></span>
+            <span id="mm-mission-title" style="display:none;"></span>
+            <span id="mm-mission-action-hint" style="display:none;"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- SCREEN 0: MAIN MENU (NEW USER DESIGN) -->
+    <section id="screen-main-menu" class="screen interactive active">
+      <!-- Gradient overlay that flows down from the selected tab -->
+      <div class="mm-tab-gradient-overlay" id="mm-tab-gradient-overlay"></div>
+
+      <!-- Center Floating Selected Tank Badge -->
+      <div class="mm-center-hero">
+        <div class="mm-tank-preview-card" id="mm-tank-preview-card" title="Click to open Tank Armory">
+          <div class="mm-tank-preview-tag">SELECTED TANK</div>
+          <div id="mm-tank-name" class="mm-tank-name">M1 ROOKIE</div>
+          <div id="mm-tank-weapon" class="mm-tank-weapon">STANDARD CANNON</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 1: TANK & UPGRADES ARMORY (USER DESIGN) -->
+    <section id="screen-hangar" class="screen interactive">
+      <!-- Top Header: Back Button (↩) on Left, Currency Cluster on Right (Hidden because master tabs sit on top) -->
+      <div class="tp-header" style="display:none !important;">
+        <button id="btn-hangar-back-menu" class="tp-back-btn" title="Back to Main Menu" style="display:none !important;">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 14 4 9 9 4"></polyline>
+            <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+          </svg>
+        </button>
+        <div class="tp-header-currencies" style="display:none !important;">
+          <div class="currency-pill" id="tp-pill-stars" title="Campaign Stars" style="display:none !important;">
+            <span class="star-dot">&#9733;</span>
+            <span id="tp-ui-stars">0 / 36</span>
+          </div>
+          <div class="currency-pill" id="tp-pill-coins" title="Coins" style="display:none !important;">
+            <span class="coin-dot"></span>
+            <span id="tp-ui-coins">0</span>
+          </div>
+          <button id="tp-btn-missions" class="btn btn-sm btn-purple" title="Combat Missions & Premium Fragments" style="display:none !important;">📜 MISSIONS</button>
+        </div>
+      </div>
+
+      <!-- Main Stage: Left Tank Showcase (Name & 3D Model) + Right Upgrades Panel -->
+      <div class="tp-main-stage">
+        <!-- Left: Selected Tank Header, Specs, and Unlock/Assemble Button -->
+        <div class="tp-showcase-panel">
+          <div class="tp-tank-info-card">
+            <div id="preview-tank-name" class="tp-tank-name">M1 ROOKIE</div>
+            <div id="preview-tank-sub" class="tp-tank-sub">STANDARD CANNON</div>
+            <div id="preview-tank-specs" class="tp-tank-specs"></div>
+          </div>
+
+          <div class="tp-tank-actions">
+            <button id="btn-buy-tank" class="btn btn-gold tp-unlock-btn" style="display:none;">
+              UNLOCK TANK
+            </button>
+            <!-- Preserved hidden for compatibility -->
+            <div id="play-buttons-row" style="display:none;">
+              <button id="btn-open-campaign" style="display:none;">CAMPAIGN</button>
+              <button id="btn-start-survival" style="display:none;">SURVIVAL</button>
+              <button id="btn-open-duel" style="display:none;">1V1 DUEL</button>
+              <button id="btn-open-coop" style="display:none;">2P CO-OP</button>
+              <button id="btn-open-simulator" style="display:none;">SIMULATOR</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: UPGRADES Section with Subsystem Tabs (Gun, Turret, Engine, Supplies) -->
+        <div class="tp-upgrades-section">
+          <div id="tp-upgrade-side-panel" class="tp-upgrade-side-panel" style="display:none;"></div>
+          <div class="tp-upgrades-header">
+            <div class="tp-upgrades-title" style="margin-bottom:0;">UPGRADES</div>
+            <button id="btn-open-tech-tree" class="btn btn-sm btn-blue tt-open-btn" title="Open Visual Tech Tree" aria-label="Open Visual Tech Tree">
+              <svg class="tt-open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="5" cy="12" r="2.5"></circle>
+                <circle cx="19" cy="6" r="2.5"></circle>
+                <circle cx="19" cy="12" r="2.5"></circle>
+                <circle cx="19" cy="18" r="2.5"></circle>
+                <path d="M7.5 12h4"></path>
+                <path d="M11.5 6v12"></path>
+                <path d="M11.5 6h5"></path>
+                <path d="M11.5 12h5"></path>
+                <path d="M11.5 18h5"></path>
+              </svg>
+            </button>
+          </div>
+          
+          <div class="tp-upgrades-card-box">
+            <!-- Upgrades Parts List Content -->
+            <div class="tp-parts-container">
+              <div id="upgrade-list" class="tp-parts-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom: Horizontal Tank Roster Carousel -->
+      <div class="tp-bottom-roster-wrap">
+        <div class="tp-roster-topbar">
+          <div class="roster-tabs-row" style="display:flex; gap:6px;">
+            <button id="btn-tab-standard" class="btn btn-sm btn-gold active" style="padding:4px 10px; font-size:11px;">STANDARD (14)</button>
+            <button id="btn-tab-premium" class="btn btn-sm" style="padding:4px 10px; font-size:11px; color:#ffcc33;">⭐ PREMIUMS (5)</button>
+          </div>
+          <div id="hangar-roster-title" class="tp-roster-title" style="font-size:12px; font-weight:800; color:#8da2c2;">ARMORY ROSTER</div>
+        </div>
+        <div id="tank-roster" class="tank-roster tp-carousel"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: CAMPAIGN MISSION SELECT -->
+    <section id="screen-levels" class="screen">
+      <div class="panel levels-modal interactive" style="max-width:740px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:10px; flex-wrap:wrap;">
+          <div class="panel-title" style="margin:0; border:none; padding:0; font-size:14px; color:#9fb3c8;">CAMPAIGN</div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button id="btn-open-tank-log" class="btn btn-gold btn-sm">TANK LOG</button>
+            <button id="btn-back-hangar" class="btn btn-sm">PLAY MENU</button>
+          </div>
+        </div>
+
+        <div id="selected-world-banner" class="world-big-title">WORLD 1: CITY SECTOR</div>
+        <div id="selected-world-sub" class="world-big-sub">Missions 1–6 • Urban Assault</div>
+
+        <div class="campaign-carousel-row">
+          <button type="button" id="btn-world-prev" class="world-arrow-btn" title="Previous World">◀</button>
+          <div id="levels-grid" class="levels-grid"></div>
+          <button type="button" id="btn-world-next" class="world-arrow-btn" title="Next World">▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2A: ENEMY TANK LOG -->
+    <section id="screen-tank-log" class="screen">
+      <div class="panel levels-modal interactive" style="max-width:1100px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div class="panel-title" style="margin:0; border:none; padding:0; font-size:20px;">Enemy Tank Log</div>
+            <div id="tank-log-summary" style="font-size:12px; color:#9fb3c8; margin-top:4px;">Kill enemies to reveal their stats (1 stat per kill).</div>
+          </div>
+          <button id="btn-close-tank-log" class="btn btn-sm">BACK TO CAMPAIGN</button>
+        </div>
+        <div class="tank-log-filters" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button class="btn btn-sm btn-gold" data-log-filter="all">ALL</button>
+          <button class="btn btn-sm" data-log-filter="stock">STOCK</button>
+          <button class="btn btn-sm" data-log-filter="upgraded">UPGRADED</button>
+        </div>
+        <div id="tank-log-cards" class="tank-log-strip"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2B: MULTIPLAYER & CO-OP LOBBY -->
+    <section id="screen-duel" class="screen">
+      <div class="panel levels-modal interactive" style="max-width:720px; width:95%; text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <div id="mp-lobby-title" class="panel-title" style="margin:0; border:none; padding:0; font-size:22px; color:var(--accent-gold);">Multiplayer Lobby</div>
+          <button id="btn-duel-back" class="btn btn-sm">PLAY MENU</button>
+        </div>
+
+        <p id="mp-lobby-desc" style="color:var(--text-muted); font-size:13.5px; margin-bottom:14px; min-height:32px;">
+          Battle head-to-head in real time using your upgraded custom tanks!
+        </p>
+
+        <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; background:#161f2e; border:2px solid #33485e; border-radius:6px; padding:10px 12px; flex-wrap:wrap;">
+          <input id="input-lobby-name" type="text" maxlength="28" placeholder="LOBBY NAME (OPTIONAL)" style="flex:1; min-width:160px; text-align:left; font-size:12px; padding:8px 10px; border-radius:4px; background:#0c121c; border:2px solid #3c4f70; color:#fff;" />
+          <button id="btn-host-room" class="btn btn-green" style="white-space:nowrap;">CREATE ROOM</button>
+          <div id="duel-status-join" style="font-size:12px; color:var(--accent-gold); font-weight:800; width:100%; display:none;"></div>
+        </div>
+
+        <!-- Open Lobbies Browser -->
+        <div id="mp-lobby-browser" style="background:#121a27; border:2px solid #2d3e58; border-radius:6px; padding:10px 12px; text-align:left;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div style="font-weight:800; font-size:13px; color:#7dd3fc;">JOINABLE LOBBIES</div>
+            <button id="btn-refresh-lobbies" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px;">REFRESH</button>
+          </div>
+          <div id="mp-lobby-list" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;">
+            <div style="font-size:12px; color:#8fa6bf; padding:8px 4px;">Searching for open lobbies...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2C: PERSISTENT SQUAD LOBBY -->
+    <section id="screen-party" class="screen">
+      <div class="panel levels-modal interactive" style="max-width:680px; width:95%; text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px;">
+          <div id="party-lobby-title" class="panel-title" style="margin:0; border:none; padding:0; font-size:20px; color:var(--accent-gold); text-align:left;">Squad Battle Lobby</div>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button id="btn-party-hangar" class="btn btn-sm btn-gold" title="Visit Hangar to buy tanks & upgrades while staying in squad">VISIT HANGAR</button>
+            <button id="btn-party-leave" class="btn btn-sm btn-red">LEAVE PARTY</button>
+          </div>
+        </div>
+
+        <!-- Compact Unboxed Selected Map Row -->
+        <div class="party-map-inline-row">
+          <div class="party-map-inline-text">
+            <span class="party-map-inline-label">Selected Map:</span>
+            <span id="party-selected-map-name" class="party-map-inline-name">Fortress Outpost</span>
+          </div>
+          <div class="party-map-inline-actions">
+            <button id="btn-party-map-record" type="button" class="btn btn-sm btn-gold party-icon-btn" title="View Map Leaderboard" aria-label="View Map Leaderboard">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                <path d="M4 22h16"></path>
+                <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+                <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+                <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+              </svg>
+            </button>
+            <button id="btn-open-map-select" type="button" class="btn btn-sm btn-blue party-icon-btn" title="Change Map" aria-label="Change Map">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+                <line x1="9" y1="3" x2="9" y2="18"></line>
+                <line x1="15" y1="6" x2="15" y2="21"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mode Selector -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+          <div style="font-size:13px; font-weight:900; color:#fff; text-transform:uppercase;">Squad Roster (<span id="party-member-count">1</span> Players)</div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11px; font-weight:800; color:var(--text-muted);">MODE:</span>
+            <select id="sel-party-mode" class="btn btn-sm btn-purple" style="font-size:11px; padding:4px 8px; cursor:pointer;">
+              <option value="coop">CO-OP SURVIVAL</option>
+              <option value="coop_fog">CO-OP FOG OF WAR</option>
+              <option value="coop_campaign">CO-OP CAMPAIGN</option>
+              <option value="coop_territory">CO-OP TERRITORY WAR</option>
+              <option value="duel">1V1 DUEL ARENA</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Party Members Roster -->
+        <div style="margin-bottom:12px;">
+          <div id="party-members-grid" class="party-members-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(165px, 1fr)); gap:8px; max-height:200px; overflow-y:auto; padding-right:4px;">
+            <!-- Dynamically populated member cards -->
+          </div>
+        </div>
+
+        <!-- Deployment Actions Row -->
+        <div style="display:flex; justify-content:space-between; align-items:center; border-top:2px solid #23344a; padding-top:10px; gap:10px; flex-wrap:wrap;">
+          <div id="party-status-msg" style="font-size:12.5px; font-weight:700; color:var(--accent-gold); text-align:left; flex:1; min-width:180px;">
+            Waiting for squad...
+          </div>
+          <button id="btn-party-ready" class="btn btn-gold" style="padding:9px 16px; font-size:13px;">READY</button>
+          <button id="btn-party-launch" class="btn btn-green" style="padding:9px 20px; font-size:14px; font-weight:900;">LAUNCH BATTLE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: IN-GAME BATTLE HUD -->
+    <section id="screen-hud" class="screen">
+      <div class="hud-top">
+        <!-- Unified Top-Left Player Unit: Pause Button, Armor, Currencies + Upgrade Arrow Button -->
+        <div class="hud-left-anchor interactive">
+          <div class="hud-player-unified-box">
+            <!-- Top row over the armor bar: Pause (2 lines) and HP text -->
+            <div class="hud-player-header-row">
+              <button id="btn-pause" class="hud-pause-btn" title="Pause (Esc / P)">
+                <span class="pause-line"></span>
+                <span class="pause-line"></span>
+              </button>
+              <span id="hud-hp-text">120<span class="hud-hp-slash">/</span>120</span>
+            </div>
+
+            <!-- Armor Health Bar -->
+            <div class="hp-track">
+              <div id="hud-hp-lag" class="hp-lag"></div>
+              <div id="hud-hp-fill" class="hp-fill"></div>
+              <div id="hud-shield-fill" class="shield-fill"></div>
+            </div>
+
+            <!-- Ally Armor Bar (Co-Op Mode) -->
+            <div id="hud-ally-wrap" class="hp-bar-wrap-ally" style="display:none;">
+              <div class="hp-label-row-ally">
+                <span id="hud-ally-name">ALLY</span>
+                <span id="hud-ally-hp-text">120 / 120</span>
+              </div>
+              <div class="hp-track hp-track-ally">
+                <div id="hud-ally-hp-fill" class="hp-fill hp-fill-ally"></div>
+              </div>
+            </div>
+
+            <!-- Currency row directly below the armor in the SAME box -->
+            <div class="hud-unified-currencies">
+              <div class="hud-currency-chip" title="Coins">
+                <svg class="voxel-pickup-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <rect x="3" y="13" width="11" height="2" fill="#7a5500"/>
+                  <rect x="13" y="3" width="2" height="11" fill="#996b00"/>
+                  <rect x="13" y="13" width="2" height="2" fill="#5c3f00"/>
+                  <rect x="1" y="1" width="12" height="12" fill="#ffcc22"/>
+                  <rect x="2" y="2" width="10" height="10" fill="#fff08a"/>
+                  <rect x="4" y="4" width="6" height="6" fill="#e0a800"/>
+                  <rect x="5" y="4" width="3" height="4" fill="#fff5b5"/>
+                </svg>
+                <span id="hud-coins">0</span>
+              </div>
+              <div id="hud-tokens-badge" class="hud-currency-chip" style="display:none;" title="Spawn Tokens">
+                <svg class="voxel-pickup-icon" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <rect x="3" y="13" width="11" height="2" fill="#660d0d"/>
+                  <rect x="13" y="3" width="2" height="11" fill="#8f1515"/>
+                  <rect x="13" y="13" width="2" height="2" fill="#4d0909"/>
+                  <rect x="1" y="1" width="12" height="12" fill="#e74c3c"/>
+                  <rect x="2" y="2" width="10" height="10" fill="#ff7675"/>
+                  <rect x="4" y="4" width="6" height="6" fill="#c0392b"/>
+                  <rect x="5" y="4" width="3" height="4" fill="#ffffff"/>
+                </svg>
+                <span class="hud-num-group"><span id="hud-tokens">0</span><span class="hud-denom">/5</span></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upward Arrow Upgrade Button directly next to the unified box -->
+          <div id="hud-team-points-badge" class="hud-upgrade-arrow-wrap" style="display:none;" title="Faction Upgrades (U)">
+            <button id="btn-hud-team-upgrades" class="hud-upgrade-arrow-btn">
+              <span class="upgrade-arrow-glyph">▲</span>
+              <span id="hud-team-points" class="upgrade-pts-chip">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Boss Health Bar -->
+        <div id="boss-hud">
+          <div id="boss-name" class="boss-name">EPIC BOSS</div>
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill"></div>
+          </div>
+        </div>
+
+        <!-- Minimap Radar Stuck to Top-Right Corner -->
+        <div class="hud-right interactive">
+          <button id="btn-toggle-touch" class="btn btn-sm btn-touch-toggle" title="Toggle Virtual Movement Stick" style="display:none;">STICK: ON</button>
+          <canvas id="minimap-canvas" width="168" height="108"></canvas>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="skill-bar">
+          <button id="btn-skill-mine" class="skill-btn" title="Place Proximity Mine (Q or Right-Click)">
+            <span class="skill-key">Q</span>
+            <span id="qty-mine" class="skill-qty">x0</span>
+            <span class="skill-icon">&#9673;</span>
+            <span class="skill-label">Mine</span>
+          </button>
+          <button id="btn-skill-shield" class="skill-btn" title="Activate Voxel Forcefield (E)">
+            <span class="skill-key">E</span>
+            <span id="qty-shield" class="skill-qty">x0</span>
+            <span class="skill-icon">&#9670;</span>
+            <span class="skill-label">Shield</span>
+          </button>
+          <button id="btn-skill-repair" class="skill-btn" title="Use Field Repair Kit (R)">
+            <span class="skill-key">R</span>
+            <span id="qty-repair" class="skill-qty">x0</span>
+            <span class="skill-icon">&#10010;</span>
+            <span class="skill-label">Repair</span>
+          </button>
+          <button id="btn-skill-siege" class="skill-btn" style="display:none;" title="Deploy / Mobilize Siege Mode (X)">
+            <span class="skill-key">X</span>
+            <span class="skill-icon">⚡</span>
+            <span class="skill-label">Siege</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Virtual Mobile Touch Controls: Movement Stick & Optional Shooting Stick -->
+    <div id="touch-controls">
+      <div id="stick-left" class="stick-zone" title="Move Tank">
+        <div id="nub-left" class="stick-nub"></div>
+      </div>
+      <div id="stick-right" class="stick-zone" title="Aim & Shoot" style="display:none;">
+        <div id="nub-right" class="stick-nub"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: MULTIPLAYER MAP SELECT -->
+    <div id="modal-map-select" class="modal-backdrop">
+      <div class="modal-card modal-box" style="max-width:580px; width:95%; text-align:left;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <div class="modal-title" style="margin:0; font-size:20px; color:var(--accent-gold);">Select Multiplayer Map</div>
+          <button id="btn-close-map-select" class="btn btn-sm modal-close-x-btn" title="Close" aria-label="Close">✕</button>
+        </div>
+        <div id="maps-grid" style="display:flex; flex-direction:column; gap:8px; max-height:55vh; overflow-y:auto; padding-right:4px;">
+          <!-- Dynamically populated 5 maps -->
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: PLAY MODE SELECT (USER SKETCH DESIGN) -->
+    <div id="modal-play-modes" class="modal-backdrop">
+      <div class="modal-card modal-box play-modes-modal-card">
+        <!-- Top Header: Back Button (↩) on Left, Title, Currencies on Right -->
+        <div class="play-modes-header">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <button id="btn-close-play-modes" class="tp-back-btn" title="Back to Main Menu" style="width:42px; height:42px;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 14 4 9 9 4"></polyline>
+                <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+              </svg>
+            </button>
+            <div class="modal-title" style="margin:0; font-size:16px; color:#ffffff; font-family:'Press Start 2P', 'Silkscreen', monospace; letter-spacing:1px;">
+              BATTLE MODE SELECT
+            </div>
+          </div>
+          
+          <div class="play-modes-header-meta">
+            <div class="currency-pill" id="pm-pill-stars" title="Campaign Stars" style="display:none;">
+              <span class="star-dot">&#9733;</span>
+              <span id="pm-ui-stars">0 / 36</span>
+            </div>
+            <div class="currency-pill" id="pm-pill-coins" title="Coins">
+              <span class="coin-dot"></span>
+              <span id="pm-ui-coins">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Column Layout: CAMPAIGN, SURVIVAL, TERRITORY WAR, DUEL/CO-OP -->
+        <div class="play-modes-grid">
+          <!-- COLUMN 1: CAMPAIGN -->
+          <div class="play-mode-card card-campaign" id="mode-card-campaign">
+            <div class="play-card-bg card-bg-campaign"></div>
+            
+            <div class="card-inner-top">
+              <div class="card-mode-title">CAMPAIGN</div>
+            </div>
+          </div>
+
+          <!-- COLUMN 2: SURVIVAL -->
+          <div class="play-mode-card card-survival" id="mode-card-survival">
+            <div class="play-card-bg card-bg-survival"></div>
+            
+            <div class="card-inner-top">
+              <div class="card-mode-title">SURVIVAL</div>
+            </div>
+          </div>
+
+          <!-- COLUMN 3: TERRITORY WAR (Dedicated Standalone Card) -->
+          <div class="play-mode-card card-territory" id="mode-card-territory">
+            <div class="play-card-bg card-bg-territory"></div>
+            
+            <div class="card-inner-top">
+              <div class="card-mode-title">TERRITORY WAR</div>
+            </div>
+          </div>
+
+          <!-- COLUMN 4: STACKED DUEL & CO-OP -->
+          <div class="play-mode-right-col">
+            <!-- DUEL Card -->
+            <div class="play-mode-card card-duel" id="mode-card-duel">
+              <div class="play-card-bg card-bg-duel"></div>
+              <div class="card-inner-top">
+                <div class="card-mode-title">DUEL</div>
+              </div>
+            </div>
+
+            <!-- CO-OP Card -->
+            <div class="play-mode-card card-coop" id="mode-card-coop">
+              <div class="play-card-bg card-bg-coop"></div>
+              <div class="card-inner-top">
+                <div class="card-mode-title">CO-OP</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW: BATTLE SIMULATOR LANDING / LAUNCHER (Cyan Gradient Fading into Pure Black) -->
+    <div id="sim-launcher-view" class="sim-launcher-view" style="display:none;">
+      <div class="sim-launcher-card">
+        <div class="sim-launcher-badge">⚡ VOXEL AI SANDBOX</div>
+        <div class="sim-launcher-title">BATTLE SIMULATOR</div>
+        <p class="sim-launcher-desc">
+          Autonomous combat sandbox laboratory. Build custom fortifications, deploy Red vs Blue tank armies, and simulate massive AI battles in real-time with orbital spectator controls.
+        </p>
+        <div class="sim-launcher-features">
+          <div class="sim-feature-pill">🎯 20+ Tank Models</div>
+          <div class="sim-feature-pill">🧱 Custom Obstacles</div>
+          <div class="sim-feature-pill">⚔️ Red vs Blue AI</div>
+          <div class="sim-feature-pill">🎥 Spectator Camera</div>
+        </div>
+        <button id="btn-enter-simulator" class="btn btn-cyan sim-enter-btn">
+          ENTER SIMULATOR ➔
+        </button>
+      </div>
+    </div>
+
+    <!-- MODAL: SETTINGS -->
+    <div id="modal-settings" class="modal-backdrop">
+      <div class="modal-card modal-box" style="max-width:480px; width:92%; text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <div class="modal-title" style="margin:0; font-size:16px; color:var(--accent-gold); font-family:'Press Start 2P', monospace;">⚙️ SETTINGS</div>
+          <button id="btn-close-settings" class="btn btn-sm">CLOSE</button>
+        </div>
+
+        <!-- Audio & SFX Toggle Section -->
+        <div style="background:rgba(20,28,42,0.85); border:2px solid #3d4e6b; border-radius:6px; padding:14px; margin-bottom:14px; text-align:left;">
+          <div style="font-weight:bold; color:#48cae4; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">🔊 AUDIO & SOUND EFFECTS</div>
+          <div style="font-size:9.5px; color:#9aaec9; margin-bottom:12px; font-family:'Press Start 2P', monospace; line-height:1.6;">TOGGLE BATTLEFIELD SFX & SOUNDS:</div>
+          <button id="btn-settings-sfx" class="btn btn-blue btn-sm" style="padding:10px 16px; font-family:'Press Start 2P', monospace; font-size:11px; cursor:pointer;">SFX: ON</button>
+        </div>
+
+        <!-- Touch Controls Shooting Mode Section -->
+        <div style="background:rgba(20,28,42,0.85); border:2px solid #3d4e6b; border-radius:6px; padding:14px; margin-bottom:14px; text-align:left;">
+          <div style="font-weight:bold; color:#ffcc33; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">CONTROLS</div>
+          <div style="font-size:12px; color:#9aaec9; margin-bottom:10px; line-height:1.4;">Switch between Tap-to-Shoot and Dual-Stick Joystick aiming:</div>
+          <button id="btn-settings-shoot-mode" class="btn btn-blue btn-sm" style="padding:10px 16px; font-family:'Press Start 2P', monospace; font-size:11px; cursor:pointer;">SHOOTING: TAP</button>
+        </div>
+
+        <div style="background:rgba(35,18,22,0.85); border:2px solid #783535; border-radius:6px; padding:14px; margin-bottom:8px; text-align:left;">
+          <div style="font-weight:bold; color:#ff5555; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">⚠️ RESET PROGRESS</div>
+          <div style="font-size:9.5px; color:#c99a9a; margin-bottom:12px; font-family:'Press Start 2P', monospace; line-height:1.6;">RESET ALL TANKS, UPGRADES AND COINS:</div>
+          <button id="btn-reset-all-progress" class="btn btn-red btn-sm" style="width:100%; padding:10px; font-weight:bold; font-family:'Press Start 2P', monospace; font-size:10px;">🗑️ RESET ALL PROGRESS</button>
+          <div id="settings-feedback" style="font-size:10px; margin-top:8px; display:none; font-family:'Press Start 2P', monospace;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SURVIVAL MODE CHOICE MODAL -->
+    <div id="modal-survival-select" class="modal-backdrop">
+      <div class="modal-card survival-select-card">
+        <div class="survival-select-header">
+          <div class="modal-title survival-select-title">SURVIVAL</div>
+          <div class="mode-cycle-box" id="survival-cycle-box" style="max-width:360px; width:100%; margin:4px auto 0;">
+            <div class="mode-cycle-content">
+              <button type="button" class="cycle-nav-btn" id="btn-survival-prev" title="Previous Map">◀</button>
+              <div class="mode-cycle-details">
+                <div class="mode-cycle-name" id="survival-cycle-name">SURVIVAL ARENA</div>
+                <span id="survival-cycle-sub" style="display:none;"></span>
+              </div>
+              <button type="button" class="cycle-nav-btn" id="btn-survival-next" title="Next Map">▶</button>
+            </div>
+          </div>
+        </div>
+        <div class="survival-choice-grid">
+          <button type="button" class="survival-choice-card choice-classic" id="btn-survival-classic">
+            <div class="survival-choice-tag">SOLO ENDLESS</div>
+            <div class="survival-choice-title">CLASSIC SURVIVAL</div>
+            <div class="survival-choice-desc">Fight solo against endless escalating waves.</div>
+          </button>
+          <button type="button" class="survival-choice-card choice-draft" id="btn-survival-draft">
+            <div class="survival-choice-tag">SINGLE PLAYER ONLY</div>
+            <div class="survival-choice-title">SQUAD DRAFT</div>
+            <div class="survival-choice-desc">Draft 1 of 3 balanced allies between waves. Dead allies stay gone.</div>
+          </button>
+          <button type="button" class="survival-choice-card choice-fog" id="btn-survival-fog">
+            <div class="survival-choice-tag">SOLO • LIMITED VISION</div>
+            <div class="survival-choice-title">FOG OF WAR</div>
+            <div class="survival-choice-desc">Fight solo in limited turret vision against roaming hunters & Recon Scouts.</div>
+          </button>
+          <button type="button" class="survival-choice-card choice-squad-fog" id="btn-survival-squad-fog">
+            <div class="survival-choice-tag">SQUAD • LIMITED VISION</div>
+            <div class="survival-choice-title">SQUAD FOG OF WAR</div>
+            <div class="survival-choice-desc">Draft allies between waves and hunt enemies through the fog together.</div>
+          </button>
+        </div>
+        <div class="modal-actions survival-select-actions">
+          <button type="button" class="btn" id="btn-survival-select-back">PLAY MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- BETWEEN-ROUND TANK DRAFT MODAL -->
+    <div id="modal-draft-tank" class="modal-backdrop">
+      <div class="modal-card draft-modal-card">
+        <div class="draft-modal-header">
+          <div class="draft-round-kicker" id="draft-tier-label">TIER I - LIGHT DIVISION</div>
+          <div class="modal-title draft-modal-title" id="draft-modal-title">ROUND 1 CLEARED</div>
+          <div class="draft-modal-sub" id="draft-modal-sub">DRAFT 1 OF 3 ALLIED TANKS FOR WAVE 2</div>
+          <div class="draft-squad-status" id="draft-squad-status">ACTIVE ALLIES: 0 • NO RESPAWN ON DEATH</div>
+        </div>
+        <div class="draft-cards-grid" id="draft-cards-grid"></div>
+      </div>
+    </div>
+
+    <!-- PAUSE MODAL -->
+    <div id="modal-pause" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-title" style="color:#ffcc33;">PAUSED</div>
+        <p style="color:#9aaec9; margin-bottom:20px; font-size:14px;">Battlefield simulation suspended.</p>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn btn-green">RESUME</button>
+          <button id="btn-restart-pause" class="btn btn-blue">RESTART</button>
+          <button id="btn-quit-pause" class="btn btn-red">PLAY MENU</button>
+        </div>
+      </div>
+    </div>
+
+
+
+    <!-- MODAL: COMBAT MISSIONS & PREMIUM FRAGMENTS -->
+    <div id="modal-missions" class="modal-backdrop">
+      <div class="modal-card modal-box missions-modal" style="max-width:760px; width:95%; text-align:left; max-height:88vh; display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <div>
+            <div class="modal-title" style="margin:0; font-size:22px; color:var(--accent-gold); display:flex; align-items:center; gap:8px;">
+              <span>📜 COMBAT MISSIONS</span>
+            </div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+              Complete battlefield operations to earn Premium Tank fragments (1/5) & bonus coins
+            </div>
+          </div>
+          <button id="btn-close-missions" class="btn btn-sm">CLOSE</button>
+        </div>
+
+        <!-- Premium Tanks Fragment Overview Bar -->
+        <div id="missions-fragments-summary" style="background:#131c2a; border:2px solid #2d3e58; border-radius:6px; padding:10px 14px; margin-bottom:12px; display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px;">
+          <!-- Populated dynamically with each of the 5 premium tanks & fragment count -->
+        </div>
+
+        <!-- Missions List Container -->
+        <div id="missions-list" style="flex:1; overflow-y:auto; min-height:240px; display:flex; flex-direction:column; gap:8px; padding-right:4px;">
+          <!-- Dynamically populated mission cards -->
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: CO-OP MAP LEADERBOARDS -->
+    <div id="modal-leaderboard" class="modal-backdrop">
+      <div class="modal-card modal-box leaderboard-modal" style="max-width:780px; width:95%; text-align:left; max-height:88vh; display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <div class="modal-title" style="margin:0; font-size:22px; color:var(--accent-gold); display:flex; align-items:center; gap:8px;">
+            <span>CO-OP MAP LEADERBOARDS</span>
+          </div>
+          <button id="btn-close-leaderboard" class="btn btn-sm modal-close-x-btn" title="Close" aria-label="Close">✕</button>
+        </div>
+
+        <!-- Map Selection Tabs -->
+        <div id="leaderboard-map-tabs" class="leaderboard-tabs" style="display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; margin-bottom:12px; border-bottom:1px solid #23344a;">
+          <!-- Populated dynamically with map buttons -->
+        </div>
+
+        <!-- Leaderboard Table Container -->
+        <div style="flex:1; overflow-y:auto; min-height:240px; background:#0c121c; border:1px solid #23344a; border-radius:6px;">
+          <table class="leaderboard-table" style="width:100%; border-collapse:collapse; font-size:12.5px; text-align:left;">
+            <thead>
+              <tr style="background:#182436; color:#88a0c0; text-transform:uppercase; font-size:11px; letter-spacing:0.5px; position:sticky; top:0; z-index:1;">
+                <th style="padding:9px 12px; width:65px;">Rank</th>
+                <th style="padding:9px 12px;">Squad / Players</th>
+                <th style="padding:9px 12px;">Tanks Deployed</th>
+                <th style="padding:9px 12px; text-align:center; width:80px;">Wave</th>
+                <th style="padding:9px 12px; text-align:center; width:75px;">Kills</th>
+                <th style="padding:9px 12px; text-align:right; width:95px;">Score</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-table-body">
+              <!-- Rows inserted dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: FACTION TEAM UPGRADES -->
+    <div id="modal-team-upgrades" class="modal-backdrop">
+      <div class="modal-card modal-box" style="max-width:780px; width:95%; text-align:left; max-height:88vh; display:flex; flex-direction:column;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:2px solid rgba(255,255,255,0.12); padding-bottom:10px;">
+          <div>
+            <div style="font-family:'Press Start 2P', 'Silkscreen', monospace; font-size:15px; color:#33f0ff; letter-spacing:1px; text-shadow:0 2px 4px #000;">
+              ★ FACTION COMMAND DOCTRINES
+            </div>
+            <div style="font-size:12px; color:#9aaec9; margin-top:2px;">
+              Team upgrades funded by captured outposts. Buffs apply globally across all allied units!
+            </div>
+          </div>
+          <button id="btn-close-team-upgrades" class="btn btn-sm btn-red" style="font-size:14px; padding:6px 12px; font-weight:bold;">✕ CLOSE</button>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(18,28,44,0.7); border:1px solid #1f3654; border-radius:8px; padding:10px 16px; margin-bottom:14px;">
+          <div>
+            <span style="font-size:13px; color:#9aaec9;">COMMAND POINTS:</span>
+            <span id="tu-points-display" style="font-size:20px; font-weight:900; color:#33f0ff; margin-left:8px;">⭐ 0</span>
+            <span id="tu-rate-display" style="font-size:12px; color:#6dd8ff; margin-left:6px;">(+0.0/s)</span>
+          </div>
+          <div>
+            <span style="font-size:13px; color:#9aaec9;">OUTPOSTS HELD:</span>
+            <span id="tu-held-display" style="font-size:16px; font-weight:900; color:#ffcc33; margin-left:8px;">0 / 9</span>
+          </div>
+        </div>
+
+        <div id="team-upgrades-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:12px; overflow-y:auto; padding-right:4px;">
+          <!-- Dynamically populated doctrine upgrade cards -->
+        </div>
+
+        <div style="margin-top:14px; text-align:right;">
+          <button id="btn-resume-from-team-upgrades" class="btn btn-blue" style="font-weight:900; padding:10px 24px;">BACK TO BATTLE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VICTORY / DEFEAT MODAL -->
+    <div id="modal-result" class="modal-backdrop">
+      <div class="modal-card">
+        <div id="result-title" class="modal-title">VICTORY!</div>
+        <div id="result-stars" class="modal-stars"></div>
+        <div id="result-summary" class="reward-summary"></div>
+        <div class="modal-actions">
+          <button id="btn-next-level" class="btn btn-green">NEXT MISSION</button>
+          <button id="btn-retry-level" class="btn btn-blue">REPLAY</button>
+          <button id="btn-result-leaderboard" class="btn btn-purple" style="font-weight:bold;">🏆 LEADERBOARD</button>
+          <button id="btn-result-hangar" class="btn btn-gold">PLAY MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VISUAL TECH TREE MODAL -->
+    <div id="modal-tech-tree" class="modal-backdrop interactive">
+      <div class="panel tt-modal-card">
+        <div class="tt-modal-header">
+          <div>
+            <div id="tt-modal-title" class="tt-modal-title">TECH TREE</div>
+            <div id="tt-dps-ref" class="tt-dps-ref"></div>
+          </div>
+          <div class="tt-header-right">
+            <div class="currency-pill tt-coins-pill" title="Coins">
+              <span class="coin-dot"></span>
+              <span id="tt-ui-coins">0</span>
+            </div>
+            <button id="btn-close-tech-tree" class="btn btn-sm btn-red">CLOSE</button>
+          </div>
+        </div>
+
+        <div id="tt-sub-tabs" class="tt-tabs-row">
+          <button class="tt-sub-tab active" data-sub="gun">GUN</button>
+          <button class="tt-sub-tab" data-sub="armor">ARMOR</button>
+          <button class="tt-sub-tab" data-sub="turret">TURRET</button>
+          <button class="tt-sub-tab" data-sub="engine">ENGINE</button>
+          <button class="tt-sub-tab" data-sub="tread">TREAD</button>
+          <button class="tt-sub-tab" data-sub="effects">EFFECTS</button>
+        </div>
+
+        <div class="tt-stage-wrap">
+          <div id="tt-tree-viewport" class="tt-viewport">
+            <div id="tt-tree-fit-box" class="tt-fit-box">
+              <div id="tt-tree-scaler" class="tt-scaler">
+                <div id="tt-tier-headers" class="tt-tier-headers"></div>
+                <div id="tt-tree-canvas" class="tt-canvas">
+                  <svg id="tt-tree-svg" class="tt-svg"></svg>
+                  <div id="tt-tree-nodes" class="tt-nodes"></div>
+                </div>
+              </div>
+            </div>
+            <button id="btn-tt-reset-view" class="btn btn-sm tt-reset-view-btn" type="button" title="Return View">RETURN VIEW</button>
+            <div id="tt-inspector-panel" class="tt-inspector tt-inspector-side" style="display:none;"></div>
+          </div>
+        </div>
+
+        <div id="tt-effects-view" class="tt-effects-view" style="display:none;"></div>
+
+        <div class="tt-legend">
+          <span class="tt-leg-item"><span class="tt-leg-dot equipped"></span>Equipped</span>
+          <span class="tt-leg-item"><span class="tt-leg-dot owned"></span>Owned (Click to Equip)</span>
+          <span class="tt-leg-item"><span class="tt-leg-dot available"></span>Available (Click to Unlock)</span>
+          <span class="tt-leg-item"><span class="tt-leg-dot locked"></span>Locked</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Scripts (Classic tags so file:// works directly with zero server/CORS issues!) -->
+  <script src="js/peerjs.min.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/renderer3d.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/tech_trees.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/simulator.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

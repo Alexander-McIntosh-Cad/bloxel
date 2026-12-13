@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bloxel</string>
+    <string name="title_activity_main">Bloxel</string>
+    <string name="package_name">com.bloxel.app</string>
+    <string name="custom_url_scheme">com.bloxel.app</string>
+</resources>

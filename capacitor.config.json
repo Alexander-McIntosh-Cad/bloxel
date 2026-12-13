@@ -1,0 +1,9 @@
+{
+  "appId": "com.bloxel.app",
+  "appName": "Bloxel",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#090d14",
+    "allowMixedContent": true
+  }
+}

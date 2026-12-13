@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "deployedAt": "2026-11-21T22:11:28.671Z",
+  "deployedBy": "DEV2026",
+  "tankOverrides": {},
+  "gameplay": {
+    "playerSpeedScale": 1,
+    "bulletSpeedScale": 1,
+    "damageScale": 1,
+    "healthScale": 1,
+    "reloadSpeedScale": 1,
+    "coinMultiplier": 1
+  },
+  "territoryWar": {
+    "tokenDropRate": 1,
+    "captureSpeedScale": 1,
+    "botHealthScale": 1,
+    "botDamageScale": 1,
+    "botTeammateCount": 2
+  },
+  "upgrades": {
+    "hpPerTier": 0.18,
+    "dmgPerTier": 0.14,
+    "rofPerTier": 0.15,
+    "spdPerTier": 0.1,
+    "orderCostScale": 1
+  }
+}

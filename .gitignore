@@ -1,0 +1,22 @@
+# Dependencies & build caches
+node_modules/
+www/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/
+
+# Keystores, signing secrets & release binaries
+*.jks
+*.keystore
+keystore.properties
+*.aab
+*.apk
+
+# Local scratch & OS files
+scratch/
+backups/
+*.backup*
+.DS_Store
+Thumbs.db

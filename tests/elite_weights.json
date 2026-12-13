@@ -1,0 +1,17 @@
+{
+  "exposedPenalty": 38.3,
+  "wantHideExposedPenalty": 76,
+  "crossfirePenalty": 38.1,
+  "coverBonus": 24,
+  "safeMinDistPenalty": 51.2,
+  "dodgeBase": 28.7,
+  "dodgeScale": 59.3,
+  "escapeWeight": 84.7,
+  "regroupWeight": 128,
+  "coverMoveWantHide": 63.1,
+  "coverMoveStandoff": 24.8,
+  "peekShotBonus": 88.2,
+  "pincerBase": 23.5,
+  "pincerStandoff": 48,
+  "allySpacingPenalty": 32.9
+}
