@@ -76,8 +76,18 @@ window.BTW = window.BTW || {};
       const code = this.generateRoomCode();
       const peerId = 'btw-duel-' + code;
 
+      const peerOpts = {
+        debug: 1,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:global.stun.twilio.com:3478' }
+          ]
+        }
+      };
       try {
-        this.peer = new Peer(peerId, { debug: 1 });
+        this.peer = new Peer(peerId, peerOpts);
       } catch (err) {
         if (onError) onError(err);
         return;
@@ -139,14 +149,24 @@ window.BTW = window.BTW || {};
       const memberId = 'guest_' + guestNum;
       const memberName = 'Player ' + guestNum;
 
+      this.connections.set(guestPeerId, {
+        conn,
+        id: memberId,
+        name: memberName,
+        stats: null,
+        ready: false
+      });
+
       conn.on('open', () => {
-        this.connections.set(guestPeerId, {
-          conn,
-          id: memberId,
-          name: memberName,
-          stats: null,
-          ready: false
-        });
+        if (!this.connections.has(guestPeerId)) {
+          this.connections.set(guestPeerId, {
+            conn,
+            id: memberId,
+            name: memberName,
+            stats: null,
+            ready: false
+          });
+        }
       });
 
       conn.on('data', (data) => {
@@ -355,8 +375,18 @@ window.BTW = window.BTW || {};
       const cleanCode = (roomCode || '').trim().toUpperCase();
       const targetPeerId = 'btw-duel-' + cleanCode;
 
+      const peerOpts = {
+        debug: 1,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:global.stun.twilio.com:3478' }
+          ]
+        }
+      };
       try {
-        this.peer = new Peer({ debug: 1 });
+        this.peer = new Peer(peerOpts);
       } catch (err) {
         if (onError) onError(err);
         return;
@@ -364,12 +394,22 @@ window.BTW = window.BTW || {};
 
       this.isHost = false;
       this.roomId = cleanCode;
+      let settled = false;
+      const joinTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        this.cleanup();
+        if (onError) onError(new Error('Timed out connecting to room ' + cleanCode + '. Verify the code and that both networks allow WebRTC.'));
+      }, 12000);
 
       this.peer.on('open', () => {
         const conn = this.peer.connect(targetPeerId, { reliable: true });
         this.hostConn = conn;
 
         conn.on('open', () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(joinTimer);
           this.connected = true;
           this.inParty = true;
           // Send join request with my current tank configuration
@@ -385,6 +425,7 @@ window.BTW = window.BTW || {};
         });
 
         conn.on('close', () => {
+          clearTimeout(joinTimer);
           this.connected = false;
           this.inParty = false;
           alert('Disconnected from squad host.');
@@ -396,12 +437,16 @@ window.BTW = window.BTW || {};
         });
 
         conn.on('error', (err) => {
+          clearTimeout(joinTimer);
+          settled = true;
           console.error('Squad conn error:', err);
           if (onError) onError(err);
         });
       });
 
       this.peer.on('error', (err) => {
+        clearTimeout(joinTimer);
+        settled = true;
         console.error('Guest peer error:', err);
         if (onError) onError(err);
       });
