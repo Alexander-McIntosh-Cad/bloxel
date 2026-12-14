@@ -56,6 +56,9 @@ window.BTW = window.BTW || {};
       installedEffects: {},
       installedEffectsByNode: {},
       tankStatUpgrades: {},
+      selectedAiVariants: {},
+      campaign2Stars: {},
+      unlockedCampaign2Level: 1,
       shootingMode: 'tap'
     };
   }
@@ -349,6 +352,23 @@ window.BTW = window.BTW || {};
             }
           }
 
+          const cleanSelectedAiVariants = {};
+          if (parsedObj.selectedAiVariants && typeof parsedObj.selectedAiVariants === 'object') {
+            const validVarKeys = new Set(['stock', 'chobham', 'deflector', 'overbore', 'rotary', 'siege_bore', 'recon_optics', 'turbo_drive', 'regen_core']);
+            for (const [tid, vk] of Object.entries(parsedObj.selectedAiVariants)) {
+              if (validTankIds.has(tid) && typeof vk === 'string' && validVarKeys.has(vk)) {
+                cleanSelectedAiVariants[tid] = vk;
+              }
+            }
+          }
+
+          const cleanCampaign2Stars = {};
+          if (parsedObj.campaign2Stars && typeof parsedObj.campaign2Stars === 'object') {
+            for (const [k, v] of Object.entries(parsedObj.campaign2Stars)) {
+              cleanCampaign2Stars[String(k)] = cleanInt(v, 0, 3, 0);
+            }
+          }
+
           this.saveData = {
             coins: cleanInt(parsedObj.coins, 0, Number.MAX_SAFE_INTEGER, 0),
             infiniteCoins: !!parsedObj.infiniteCoins,
@@ -371,6 +391,9 @@ window.BTW = window.BTW || {};
             installedEffects: cleanInstalledEffects,
             installedEffectsByNode: cleanInstalledByNode,
             tankStatUpgrades: cleanTankStatUpgrades,
+            selectedAiVariants: cleanSelectedAiVariants,
+            campaign2Stars: cleanCampaign2Stars,
+            unlockedCampaign2Level: cleanInt(parsedObj.unlockedCampaign2Level, 1, 99, 1),
             shootingMode: (parsedObj.shootingMode === 'joystick') ? 'joystick' : 'tap'
           };
           this.save();
@@ -568,27 +591,39 @@ window.BTW = window.BTW || {};
         const engineS = (engineNode && (engineNode.stats || engineNode.sheetStats)) || { speed: 1.5, health: 10 };
         const treadS = (treadNode && (treadNode.stats || treadNode.sheetStats)) || { speed: 0 };
 
-        // Exact user-confirmed formulas:
-        // Damage: (Gun damage + Turret damage) * Tank damage multiplier
         const damage = +(((gunS.damage || 0) + (turretS.damage || 0)) * ts.damageMult).toFixed(2);
-        // Shot Speed: Gun Shot Speed * Tank multiplier
         const shotSpeedRaw = +((gunS.shotSpeed || 1) * ts.shotSpeedMult).toFixed(2);
-        const bulletSpeedMult = +Math.min(4.5, Math.max(0.4, shotSpeedRaw)).toFixed(2);
-        // Fire Rate: Gun Fire Rate * Tank multiplier
-        const fireRate = +((gunS.fireRate || 1.5) * ts.fireRateMult).toFixed(2);
-        // Speed: Base Tank Speed (100) + Tread + Engine, then apply Turret% + Armor%, then * Tank Speed Mult
+        let bulletSpeedMult = +Math.min(4.5, Math.max(0.4, shotSpeedRaw)).toFixed(2);
+        let fireRate = +((gunS.fireRate || 1.5) * ts.fireRateMult).toFixed(2);
         const basePlusTread = 100 + (treadS.speed || 0) + (engineS.speed || 0);
         const pctSum = (turretS.speedPct != null ? turretS.speedPct : (turretS.speed || 0)) + (armorS.speedPct != null ? armorS.speedPct : (armorS.speed || 0));
         const speedRaw = +(basePlusTread * (1 + pctSum / 100) * ts.speedMult).toFixed(2);
-        const speed = +Math.max(1.2, speedRaw * 0.038).toFixed(2);
-        // Health: Flat HP (Tank + Armor + Engine)
+        let speed = +Math.max(1.2, speedRaw * 0.038).toFixed(2);
         const hp = Math.round((ts.health || 100) + (armorS.health || 0) + (engineS.health || 0));
-        // Crit Chance: Turret * Tank multiplier; Crit Damage: (1.0 + Turret Crit%) * Tank multiplier (240% -> 3.4x)
         const critChance = +Math.min(1.0, (turretS.critChance || 0) * ts.critChanceMult).toFixed(4);
         const critDamage = +((1.0 + (turretS.critDamage || 0)) * ts.critDamageMult).toFixed(2);
-        // Damage Reduction & Reflection Chance: Armor Base + Tank percentage
-        const damageReduction = +Math.min(0.85, (armorS.damageReduction || 0) + (ts.damageReduction || 0)).toFixed(4);
-        const reflectionChance = +Math.min(0.85, (armorS.reflectionChance || 0) + (ts.reflectionChance || 0)).toFixed(4);
+        let damageReduction = +Math.min(0.85, (armorS.damageReduction || 0) + (ts.damageReduction || 0)).toFixed(4);
+        let reflectionChance = +Math.min(0.85, (armorS.reflectionChance || 0) + (ts.reflectionChance || 0)).toFixed(4);
+
+        let effDamage = damage;
+        let aiVariantKey = 'stock';
+        let aiVariantMeta = null;
+        let effParts = { ...parts };
+        if (def.unlockKills && this.saveData && Array.isArray(this.saveData.unlockedTanks) && this.saveData.unlockedTanks.includes(def.id)) {
+          aiVariantKey = this.getSelectedAiVariant(def);
+          aiVariantMeta = this.getAiVariantMeta(aiVariantKey);
+          if (aiVariantMeta) {
+            effDamage = +(effDamage * (aiVariantMeta.dmgMult || 1)).toFixed(2);
+            fireRate = +(fireRate * (aiVariantMeta.frMult || 1)).toFixed(2);
+            speed = +(speed * (aiVariantMeta.spdMult || 1)).toFixed(2);
+            bulletSpeedMult = +Math.min(4.5, bulletSpeedMult * (aiVariantMeta.shotSpdMult || 1)).toFixed(2);
+            damageReduction = +Math.min(0.85, damageReduction + (aiVariantMeta.drAdd || 0)).toFixed(4);
+            reflectionChance = +Math.min(0.85, reflectionChance + (aiVariantMeta.reflAdd || 0)).toFixed(4);
+            if (aiVariantMeta.gunPart) effParts.gun = aiVariantMeta.gunPart;
+            if (aiVariantMeta.turretPart) effParts.turret = aiVariantMeta.turretPart;
+            if (aiVariantMeta.enginePart) effParts.engine = aiVariantMeta.enginePart;
+          }
+        }
 
         const effectsSet = new Set();
         for (const node of [gunNode, armorNode, turretNode, engineNode, treadNode]) {
@@ -612,11 +647,13 @@ window.BTW = window.BTW || {};
         return {
           def,
           upgrades: { hp: 0, damage: 0, fireRate: 0, speed: 0 },
-          parts,
+          parts: effParts,
+          aiVariantKey,
+          aiVariantMeta,
           isSheetTest: true,
           effects: [...effectsSet],
           hp,
-          damage,
+          damage: effDamage,
           fireRate,
           speed,
           speedRaw,
@@ -2399,7 +2436,9 @@ window.BTW = window.BTW || {};
       document.getElementById('btn-next-level').addEventListener('click', () => {
         window.BTW.Audio.uiClick();
         this.closeModals();
-        if (this.currentLevel) {
+        if (this.currentCampaign2Level) {
+        this.startCampaign2Level(this.currentCampaign2Level.id);
+      } else if (this.currentLevel) {
           const next = window.BTW.Data.LEVELS.find((l) => l.id === this.currentLevel.id + 1);
           if (next) {
             this.startCampaignLevel(next.id);
@@ -3459,6 +3498,33 @@ window.BTW = window.BTW || {};
           detailLines.push(`<div>Damage Reduction: <b>${Math.round(stats.damageReduction * 100)}%</b> • Reflect: <b>${Math.round(stats.reflectionChance * 100)}%</b></div>`);
         }
         specsEl.innerHTML = `<div class="spec-mode">${modeLine}</div>${detailLines.join('')}`;
+        if (def.unlockKills && isUnlocked) {
+          const curVar = this.getSelectedAiVariant(def);
+          const vKeys = ['stock', 'chobham', 'deflector', 'overbore', 'rotary', 'siege_bore', 'recon_optics', 'turbo_drive', 'regen_core'];
+          const varWrap = document.createElement('div');
+          varWrap.className = 'ai-variant-bar';
+          varWrap.innerHTML = '<div class="ai-variant-title">AI VERSIONS (6 KILLS EACH TO UNLOCK)</div><div class="ai-variant-pills"></div>';
+          const pillsEl = varWrap.querySelector('.ai-variant-pills');
+          for (const vk of vKeys) {
+            const vm = this.getAiVariantMeta(vk);
+            const vUnlocked = this.isAiVariantUnlocked(def, vk);
+            const kills = this.getAiVariantKills(def, vk);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `ai-var-btn${curVar === vk ? ' active' : ''}`;
+            btn.disabled = !vUnlocked;
+            btn.title = vm.effect || vm.label;
+            btn.textContent = vUnlocked ? vm.label : `${vm.label} (${kills}/6)`;
+            if (vUnlocked) {
+              btn.addEventListener('click', () => {
+                window.BTW.Audio.uiClick();
+                this.setSelectedAiVariant(def.id, vk);
+              });
+            }
+            pillsEl.appendChild(btn);
+          }
+          specsEl.appendChild(varWrap);
+        }
       }
 
       const buyBtn = document.getElementById('btn-buy-tank');
@@ -4522,6 +4588,54 @@ window.BTW = window.BTW || {};
       return next;
     },
 
+    getAiVariantMeta(vKey) {
+      const MAP = {
+        stock:        { label: 'STOCK',        effect: 'Standard Issue', dmgMult: 1.00, frMult: 1.00, spdMult: 1.00, shotSpdMult: 1.00, drAdd: 0,    reflAdd: 0,    bounceAdd: 0, splashAdd: 0,    repairCore: false },
+        chobham:      { label: 'CHOBHAM',      effect: '+14% Armor DR',  dmgMult: 1.00, frMult: 1.00, spdMult: 1.00, shotSpdMult: 1.00, drAdd: 0.14, reflAdd: 0,    bounceAdd: 0, splashAdd: 0,    repairCore: false, turretPart: 'turret_titan', enginePart: 'engine_armored' },
+        deflector:    { label: 'DEFLECTOR',    effect: '+14% Deflect & +1 Bounce', dmgMult: 1.00, frMult: 1.00, spdMult: 1.00, shotSpdMult: 1.00, drAdd: 0, reflAdd: 0.14, bounceAdd: 1, splashAdd: 0, repairCore: false, turretPart: 'turret_aegis' },
+        overbore:     { label: 'OVERBORE',     effect: '+6% DMG, +32% Shot Spd', dmgMult: 1.06, frMult: 1.00, spdMult: 1.00, shotSpdMult: 1.32, drAdd: 0, reflAdd: 0, bounceAdd: 0, splashAdd: 0, repairCore: false, gunPart: 'gun_stalker' },
+        rotary:       { label: 'ROTARY',       effect: '+24% Fire Rate, -12% DMG', dmgMult: 0.88, frMult: 1.24, spdMult: 1.00, shotSpdMult: 1.00, drAdd: 0, reflAdd: 0, bounceAdd: 0, splashAdd: 0, repairCore: false, gunPart: 'gun_vulcan' },
+        siege_bore:   { label: 'SIEGE BORE',   effect: '+8% DMG, 1.35 AoE Splash', dmgMult: 1.08, frMult: 0.85, spdMult: 1.00, shotSpdMult: 1.00, drAdd: 0, reflAdd: 0, bounceAdd: 0, splashAdd: 1.35, repairCore: false, gunPart: 'gun_howitzer' },
+        recon_optics: { label: 'RECON OPTICS', effect: '+10% Move Spd',  dmgMult: 1.00, frMult: 1.00, spdMult: 1.10, shotSpdMult: 1.00, drAdd: 0,    reflAdd: 0,    bounceAdd: 0, splashAdd: 0,    repairCore: false, turretPart: 'turret_recon' },
+        turbo_drive:  { label: 'TURBO DRIVE',  effect: '+20% Move Spd',  dmgMult: 1.00, frMult: 1.00, spdMult: 1.20, shotSpdMult: 1.00, drAdd: 0,    reflAdd: 0,    bounceAdd: 0, splashAdd: 0,    repairCore: false, enginePart: 'engine_turbo' },
+        regen_core:   { label: 'REPAIR CORE',  effect: '2.5%/s Field Regen', dmgMult: 1.00, frMult: 1.00, spdMult: 1.00, shotSpdMult: 1.00, drAdd: 0, reflAdd: 0,    bounceAdd: 0, splashAdd: 0,    repairCore: true }
+      };
+      return MAP[vKey] || MAP.stock;
+    },
+
+    getAiVariantKills(def, vKey) {
+      if (!def || !Array.isArray(def.unlockEnemyCodes)) return 0;
+      const killLog = (this.saveData && this.saveData.enemyKillLog) || {};
+      let sum = 0;
+      for (const code of def.unlockEnemyCodes) {
+        sum += (Number(killLog[`${code}__${vKey}`]) || 0);
+      }
+      return sum;
+    },
+
+    isAiVariantUnlocked(def, vKey) {
+      if (!def || !def.unlockKills) return false;
+      if (!this.saveData || !Array.isArray(this.saveData.unlockedTanks) || !this.saveData.unlockedTanks.includes(def.id)) return false;
+      if (vKey === 'stock' || this.saveData.infiniteCoins) return true;
+      return this.getAiVariantKills(def, vKey) >= 6;
+    },
+
+    getSelectedAiVariant(def) {
+      if (!def || !def.unlockKills) return 'stock';
+      const saved = (this.saveData && this.saveData.selectedAiVariants && this.saveData.selectedAiVariants[def.id]) || 'stock';
+      return this.isAiVariantUnlocked(def, saved) ? saved : 'stock';
+    },
+
+    setSelectedAiVariant(tankId, vKey) {
+      const def = this.getTankDef(tankId);
+      if (!def || !this.isAiVariantUnlocked(def, vKey)) return;
+      if (!this.saveData.selectedAiVariants) this.saveData.selectedAiVariants = {};
+      this.saveData.selectedAiVariants[tankId] = vKey;
+      this.save();
+      if (this.net && this.net.inParty) this.net.broadcastMyPartyUpdate();
+      this.renderHangarUI();
+    },
+
     getAiTankKills(def) {
       if (!def || !Array.isArray(def.unlockEnemyCodes) || def.unlockEnemyCodes.length === 0) return 0;
       const killLog = (this.saveData && this.saveData.enemyKillLog) || {};
@@ -5108,7 +5222,87 @@ window.BTW = window.BTW || {};
     },
 
     // ================= LEVEL SELECT UI =================
+    isCampaign2Unlocked() {
+      if (!this.saveData) return false;
+      if (this.saveData.infiniteCoins) return true;
+      const stars = this.saveData.levelStars || {};
+      return (stars[210] || 0) > 0 || (this.saveData.unlockedLevel || 1) > 210;
+    },
+
     renderLevelsUI() {
+      const c2Unlocked = this.isCampaign2Unlocked();
+      if (!this.activeCampaignTab) this.activeCampaignTab = 1;
+      if (this.activeCampaignTab === 2 && !c2Unlocked) this.activeCampaignTab = 1;
+
+      const tab1Btn = document.getElementById('btn-camp-tab-1');
+      const tab2Btn = document.getElementById('btn-camp-tab-2');
+      if (tab1Btn) {
+        tab1Btn.className = this.activeCampaignTab === 1 ? 'btn btn-sm btn-gold' : 'btn btn-sm';
+        if (!tab1Btn._wired) {
+          tab1Btn._wired = true;
+          tab1Btn.addEventListener('click', () => {
+            window.BTW.Audio.uiClick();
+            this.activeCampaignTab = 1;
+            this.renderLevelsUI();
+          });
+        }
+      }
+      if (tab2Btn) {
+        tab2Btn.className = this.activeCampaignTab === 2 ? 'btn btn-sm btn-gold' : 'btn btn-sm';
+        tab2Btn.textContent = c2Unlocked ? 'CAMPAIGN II' : '🔒 CAMPAIGN II';
+        tab2Btn.disabled = !c2Unlocked;
+        if (!tab2Btn._wired) {
+          tab2Btn._wired = true;
+          tab2Btn.addEventListener('click', () => {
+            if (!this.isCampaign2Unlocked()) return;
+            window.BTW.Audio.uiClick();
+            this.activeCampaignTab = 2;
+            this.renderLevelsUI();
+          });
+        }
+      }
+
+      const btnPrev = document.getElementById('btn-world-prev');
+      const btnNext = document.getElementById('btn-world-next');
+      const bannerEl = document.getElementById('selected-world-banner');
+      const subEl = document.getElementById('selected-world-sub');
+      const grid = document.getElementById('levels-grid');
+      if (!grid) return;
+
+      if (this.activeCampaignTab === 2) {
+        if (bannerEl) bannerEl.textContent = 'CAMPAIGN II: BLACK OPS';
+        if (subEl) subEl.textContent = 'Tactical Stealth Missions • Unseen Until Spotted';
+        if (btnPrev) btnPrev.disabled = true;
+        if (btnNext) btnNext.disabled = true;
+        grid.innerHTML = '';
+        const c2List = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
+        for (const lvl of c2List) {
+          const unlocked = !!(this.saveData && this.saveData.infiniteCoins) || lvl.num <= ((this.saveData && this.saveData.unlockedCampaign2Level) || 1);
+          const stars = (this.saveData && this.saveData.campaign2Stars && this.saveData.campaign2Stars[lvl.id]) || 0;
+          const isBeaten = stars > 0;
+          let dotsHtml = '';
+          if (isBeaten) {
+            for (let s = 1; s <= 3; s++) dotsHtml += `<span class="level-star-dot${s <= stars ? ' earned' : ''}"></span>`;
+          }
+          const card = document.createElement('div');
+          card.className = `level-card${unlocked ? '' : ' locked'}${unlocked && !isBeaten ? ' next-level' : ''}`;
+          card.style.gridColumn = 'span 2';
+          card.innerHTML = `
+            <div class="level-star-dots">${dotsHtml}</div>
+            <div class="level-num"><span>${lvl.num}</span></div>
+            <div style="font-size:11px; font-weight:700; color:#cbd5e1; margin-top:2px;">${lvl.name}</div>
+            <div style="font-size:9.5px; color:#7dd3fc;">STEALTH • 5–10 MIN</div>
+          `;
+          card.addEventListener('click', () => {
+            if (!unlocked) return;
+            window.BTW.Audio.uiClick();
+            this.startCampaign2Level(lvl.id);
+          });
+          grid.appendChild(card);
+        }
+        return;
+      }
+
       const worldMetaList = (window.BTW.Data && window.BTW.Data.CAMPAIGN_WORLDS) || [
         { id: 'city', name: 'WORLD 1: CITY SECTOR', sub: 'Missions 1-6' }
       ];
@@ -5119,27 +5313,21 @@ window.BTW = window.BTW || {};
       }
       const activeWorld = worldMetaList[activeIdx];
 
-      const bannerEl = document.getElementById('selected-world-banner');
       if (bannerEl) {
         bannerEl.textContent = activeWorld ? activeWorld.name : '';
       }
-      const subEl = document.getElementById('selected-world-sub');
       if (subEl) {
         subEl.textContent = (activeWorld && activeWorld.sub) ? activeWorld.sub : '';
       }
 
-      const btnPrev = document.getElementById('btn-world-prev');
       if (btnPrev) btnPrev.disabled = activeIdx <= 0;
-      const btnNext = document.getElementById('btn-world-next');
       if (btnNext) btnNext.disabled = activeIdx >= worldMetaList.length - 1;
 
-      const grid = document.getElementById('levels-grid');
-      if (!grid) return;
       grid.innerHTML = '';
       const levels = window.BTW.Data.LEVELS.filter((l) => l.world === this.selectedWorldTab).slice(0, 6);
 
       for (const lvl of levels) {
-        const unlocked = lvl.id <= this.saveData.unlockedLevel;
+        const unlocked = !!(this.saveData && this.saveData.infiniteCoins) || lvl.id <= this.saveData.unlockedLevel;
         const isNext = lvl.id === this.saveData.unlockedLevel;
         const stars = this.saveData.levelStars[lvl.id] || 0;
         const isBeaten = stars > 0 || lvl.id < this.saveData.unlockedLevel;
@@ -5178,10 +5366,32 @@ window.BTW = window.BTW || {};
       }
     },
 
+    startCampaign2Level(lvlId) {
+      const list = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
+      const lvl = list.find((l) => l.id === lvlId);
+      if (!lvl) return;
+      this.currentLevel = null;
+      this.currentCampaign2Level = lvl;
+      this.currentCoopMapId = null;
+      this.sim.enemyScaleMult = lvl.enemyScale || 1.05;
+      this.sim.enemyAiTier = 0.45;
+      this.sim.enemyCoinMult = 1.25;
+      this.sim.fogOfWar = !!lvl.fogOfWar;
+      this.fogExplored = lvl.fogOfWar ? new Set() : null;
+      this.fogSeenEnemies = lvl.fogOfWar ? new Map() : null;
+      this.sim.loadMap(lvl.map, lvl.biome || 'cyber', false, false, false, lvl);
+      this.camX = this.sim.player.x;
+      this.camZ = this.sim.player.z;
+      this.showScreen('playing');
+      window.BTW.Audio.startMusic();
+      this.updateHUD();
+    },
+
     // ================= MATCH LIFECYCLE =================
     startCampaignLevel(levelId) {
       const lvl = window.BTW.Data.LEVELS.find((l) => l.id === levelId);
       if (!lvl) return;
+      this.currentCampaign2Level = null;
       this.currentLevel = lvl;
       const worldMeta = (window.BTW.Data.CAMPAIGN_WORLDS || []).find((w) => w.id === lvl.world);
       const biome = (worldMeta && worldMeta.visualBiome) || lvl.world;
@@ -5349,7 +5559,9 @@ window.BTW = window.BTW || {};
     },
 
     restartCurrentMatch() {
-      if (this.currentLevel) {
+      if (this.currentCampaign2Level) {
+        this.startCampaign2Level(this.currentCampaign2Level.id);
+      } else if (this.currentLevel) {
         this.startCampaignLevel(this.currentLevel.id);
       } else if (this.sim.isTerritory) {
         this.startTerritoryWar(this.sim.isCoop);
@@ -5566,8 +5778,9 @@ window.BTW = window.BTW || {};
           }
           this.showResultModal(false, 0, lines);
         } else {
+          const activeCampLvl = this.currentCampaign2Level || this.currentLevel;
           this.showResultModal(false, 0, [
-            `Mission Failed: ${this.currentLevel.name}`,
+            `Mission Failed: ${activeCampLvl ? activeCampLvl.name : 'Mission'}`,
             `Tanks Destroyed: ${this.sim.kills}`,
             `Coins Kept: +${this.sim.coinsEarned}`
           ]);
@@ -5575,7 +5788,8 @@ window.BTW = window.BTW || {};
         return;
       }
 
-      if (!this.sim.isSurvival && !this.sim.hasRemainingCombatEnemies()) {
+      const objWon = !!(this.sim.objectivePoint && !p.dead && Math.hypot(p.x - this.sim.objectivePoint.x, p.z - this.sim.objectivePoint.z) <= (this.sim.objectivePoint.radius || 1.5));
+      if (!this.sim.isSurvival && (objWon || (!this.sim.objectivePoint && !this.sim.hasRemainingCombatEnemies()))) {
         if (this.sim.isDuel) {
           if (!this.sim.remotePlayers || this.sim.remotePlayers.size === 0) {
             return;
@@ -5603,25 +5817,36 @@ window.BTW = window.BTW || {};
         this.state = 'result';
         this.mouseDown = false;
 
+        const activeCampLvl = this.currentCampaign2Level || this.currentLevel;
         const hpRatio = p.hp / p.maxHp;
         let stars = 1;
-        if (hpRatio >= 0.45 || this.sim.elapsed <= this.currentLevel.parTime) stars = 2;
-        if (hpRatio >= 0.65 && this.sim.elapsed <= this.currentLevel.parTime) stars = 3;
+        if (hpRatio >= 0.45 || this.sim.elapsed <= activeCampLvl.parTime) stars = 2;
+        if (hpRatio >= 0.65 && this.sim.elapsed <= activeCampLvl.parTime) stars = 3;
 
-        const prevStars = this.saveData.levelStars[this.currentLevel.id] || 0;
-        if (stars > prevStars) {
-          this.saveData.levelStars[this.currentLevel.id] = stars;
-        }
-        if (this.currentLevel.id >= this.saveData.unlockedLevel) {
-          this.saveData.unlockedLevel = Math.min(window.BTW.Data.LEVELS.length, this.currentLevel.id + 1);
+        if (this.currentCampaign2Level) {
+          if (!this.saveData.campaign2Stars) this.saveData.campaign2Stars = {};
+          const prevC2 = this.saveData.campaign2Stars[this.currentCampaign2Level.id] || 0;
+          if (stars > prevC2) this.saveData.campaign2Stars[this.currentCampaign2Level.id] = stars;
+          if (this.currentCampaign2Level.num >= (this.saveData.unlockedCampaign2Level || 1)) {
+            this.saveData.unlockedCampaign2Level = this.currentCampaign2Level.num + 1;
+          }
+          this.save();
+        } else if (this.currentLevel) {
+          const prevStars = this.saveData.levelStars[this.currentLevel.id] || 0;
+          if (stars > prevStars) {
+            this.saveData.levelStars[this.currentLevel.id] = stars;
+          }
+          if (this.currentLevel.id >= this.saveData.unlockedLevel) {
+            this.saveData.unlockedLevel = Math.min(window.BTW.Data.LEVELS.length, this.currentLevel.id + 1);
+          }
         }
 
-        const missionBonus = Math.max(1, Math.round(this.currentLevel.reward * 0.5));
+        const missionBonus = Math.max(1, Math.round(activeCampLvl.reward * 0.5));
         this.addCoins(missionBonus);
-        const newlyUnlockedCampaignTanks = this.syncCampaignTankUnlocks(true);
+        const newlyUnlockedCampaignTanks = this.currentLevel ? this.syncCampaignTankUnlocks(true) : [];
 
         const resultLines = [
-          `Mission Complete: ${this.currentLevel.name}`,
+          `Mission Complete: ${activeCampLvl.name}`,
           `Mission Reward: +${missionBonus} Coins`,
           `Battle Loot: +${this.sim.coinsEarned} Coins`,
           `Clear Time: ${this.sim.elapsed.toFixed(1)}s`
@@ -6023,6 +6248,12 @@ window.BTW = window.BTW || {};
       const p = this.sim.player;
       if (!p) return;
 
+      const tpChargeEl = document.getElementById('teleporter-charge-hud');
+      if (tpChargeEl) {
+        const hasTpCharge = !!(p.activeTeleporterGhost && p.activeTeleporterGhost.life > 0);
+        tpChargeEl.classList.toggle('hidden', !hasTpCharge);
+      }
+
       const fmtHp = (v) => (v <= 0 ? 0 : Math.ceil(v));
       const hpPct = Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100));
       const elHpText = document.getElementById('hud-hp-text');
@@ -6137,6 +6368,29 @@ window.BTW = window.BTW || {};
       }
 
       // Territory War Frontline HUD
+      const stealthBar = document.getElementById('hud-stealth-bar');
+      if (stealthBar) {
+        if (this.sim.isStealthMission) {
+          stealthBar.style.display = 'flex';
+          const cnt = this.sim.stealthSpottedCount || 0;
+          const pct = Math.min(100, Math.round((cnt / 5) * 100));
+          const lbl = document.getElementById('hud-stealth-label');
+          const fill = document.getElementById('hud-stealth-fill');
+          if (lbl) {
+            lbl.textContent = cnt >= 5
+              ? `ALERT! REINFORCEMENTS (${cnt} / 5)`
+              : (cnt > 0 ? `SPOTTED BY ${cnt} / 5` : 'STEALTH: UNDETECTED (0 / 5)');
+            lbl.style.color = cnt >= 5 ? '#ff5555' : (cnt >= 3 ? '#fbbf24' : (cnt > 0 ? '#fde047' : '#cbd5e1'));
+          }
+          if (fill) {
+            fill.style.width = `${pct}%`;
+            fill.style.background = cnt >= 5 ? '#ff3333' : (cnt >= 3 ? '#f59e0b' : (cnt > 0 ? '#eab308' : '#38ef7d'));
+          }
+        } else {
+          stealthBar.style.display = 'none';
+        }
+      }
+
       const terrBar = document.getElementById('hud-territory-bar');
       if (terrBar) {
         if (this.sim.isTerritory) {
@@ -6402,6 +6656,21 @@ window.BTW = window.BTW || {};
         }
       }
 
+      // Extraction / Objective Beacon on Minimap
+      if (sim.objectivePoint) {
+        const op = sim.objectivePoint;
+        const pulse = 3.5 + Math.sin(performance.now() * 0.008) * 1.5;
+        ctx.save();
+        ctx.strokeStyle = '#38ef7d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(ox + op.x * scale, oy + op.z * scale, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#38ef7d';
+        ctx.fillRect(ox + op.x * scale - 2.5, oy + op.z * scale - 2.5, 5, 5);
+        ctx.restore();
+      }
+
       // Pickups: Keys & Spawn Tokens
       for (const pk of sim.pickups) {
         if (pk.type === 'key') {
@@ -6572,10 +6841,12 @@ window.BTW = window.BTW || {};
 
       // Previewed 3D Voxel Tank
       const previewId = (this.state === 'menu') ? (this.saveData.selectedTank || 'rookie') : this.previewTankId;
-      const def = this.getTankDef(previewId);
+      const previewStats = this.getTankComputedStats(previewId);
+      const def = previewStats.def;
       const menuTurret = (this.state === 'menu') ? this.menuTurretAngle : null;
-      const eqParts = this.getTankParts(def ? def.id : 'rookie');
-      glPushTankOnPedestal(R, def, this.hangarAngle, menuTurret, showPedestal ? 0.18 : 0, eqParts);
+      const eqParts = previewStats.parts || this.getTankParts(def ? def.id : 'rookie');
+      const repairCore = !!(previewStats.aiVariantMeta && previewStats.aiVariantMeta.repairCore);
+      glPushTankOnPedestal(R, def, this.hangarAngle, menuTurret, showPedestal ? 0.18 : 0, eqParts, repairCore);
     },
 
     updateBattleCamera(dt) {
@@ -6719,6 +6990,16 @@ window.BTW = window.BTW || {};
         }
       }
 
+      // Extraction / Objective Zone Beacon
+      if (sim.objectivePoint) {
+        const op = sim.objectivePoint;
+        const nowT = performance.now() * 0.001;
+        const pulse = 0.9 + 0.1 * Math.sin(nowT * 4.5);
+        const sz = (op.radius || 1.6) * 1.8 * pulse;
+        R.drawQuad(op.x, 0.03, op.z, sz, sz, nowT * 0.8, 'white', '#27e875', 0.42, 0.9);
+        R.drawBox(op.x, 0.75 + Math.sin(nowT * 3) * 0.14, op.z, 0.48, 0.48, 0.48, nowT * 1.6, 'white', '#38ef7d', 0.88, 1.0);
+      }
+
       // 3d. Sensor Tank Translucent Hit Afterimages
       if (sim.sensorGhosts && sim.sensorGhosts.length > 0) {
         for (const sg of sim.sensorGhosts) {
@@ -6857,6 +7138,7 @@ window.BTW = window.BTW || {};
           isSieged: !!p.isSieged,
           siegeProgress: p.siegeProgress || 0,
           equippedParts: p.equippedParts || this.getTankParts(p.def ? p.def.id : 'rookie'),
+          repairCore: !!p.repairCore,
           alpha: (p.invisibleTimer > 0) ? 0.25 : 1.0
         });
       }
@@ -7017,6 +7299,11 @@ window.BTW = window.BTW || {};
           R.drawQuad(b.x, 0.015, b.z, 0.56 * pulse, 0.56 * pulse, 0, 'white', '#000000', 0.42);
           R.drawBox(b.x, by, b.z, 0.36 * pulse, 0.36 * pulse, 0.36 * pulse, timeSec * 4.5, 'white', '#ff5511', 0.92, 0.9);
           R.drawBox(b.x, by, b.z, 0.24, 0.24, 0.24, -timeSec * 6.0, 'white', '#ffee66', 1.0, 1.0);
+        } else if (b.kind === 'teleporter_ghost') {
+          const pulse = 1.0 + Math.sin(timeSec * 12.0) * 0.12;
+          R.drawQuad(b.x, 0.016, b.z, 0.52 * pulse, 0.52 * pulse, 0, 'white', '#38bdf8', 0.28);
+          R.drawBox(b.x, by, b.z, 0.34 * pulse, 0.34 * pulse, 0.34 * pulse, timeSec * 5.0, 'white', '#38bdf8', 0.42, 0.85);
+          R.drawBox(b.x, by, b.z, 0.2, 0.2, 0.2, -timeSec * 7.0, 'white', '#bae6fd', 0.52, 0.95);
         } else if (b.kind === 'net') {
           // 1-tile long weighted capture net
           R.drawQuad(b.x, 0.012, b.z, 0.40, 1.0, b.angle, 'white', '#000000', 0.28);
@@ -7061,6 +7348,21 @@ window.BTW = window.BTW || {};
           // Extra large glowing heavy kinetic slug
           R.drawQuad(b.x + 0.04, 0.012, b.z + 0.04, 0.38, 0.38, 0, 'white', '#000000', 0.4);
           R.drawBox(b.x, by, b.z, 0.38, 0.24, 0.24, b.angle, 'white', b.color, 1.0, 0.95);
+        } else if (b.kind === 'archer_arrow') {
+          let arrowColor = b.color || '#bef264';
+          if (b.originX !== undefined && b.originZ !== undefined) {
+            const dist = Math.hypot(b.x - b.originX, b.z - b.originZ);
+            const t = Math.round(Math.max(0, Math.min(1, (dist * 0.14) / 2.0)) * 20) / 20;
+            const baseHex = (arrowColor.startsWith('#') && arrowColor.length === 7) ? arrowColor : '#bef264';
+            const sr = parseInt(baseHex.slice(1, 3), 16);
+            const sg = parseInt(baseHex.slice(3, 5), 16);
+            const sb = parseInt(baseHex.slice(5, 7), 16);
+            const r = Math.round(sr + (239 - sr) * t);
+            const g = Math.round(sg + (35 - sg) * t);
+            const bl = Math.round(sb + (35 - sb) * t);
+            arrowColor = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${bl.toString(16).padStart(2, '0')}`;
+          }
+          R.drawBox(b.x, by, b.z, 0.34, b.size * 0.9, b.size * 0.9, b.angle, 'white', arrowColor, 1.0, 0.95);
         } else {
           const sx = b.kind === 'rail' ? 0.46 : 0.24;
           R.drawBox(b.x, by, b.z, sx, b.size, b.size, b.angle, 'white', b.color, 1.0, 0.95);
@@ -7634,7 +7936,7 @@ window.BTW = window.BTW || {};
   };
 
   // Helper to render tank at optional Hangar pedestal elevation (default Y = 0.18)
-  function glPushTankOnPedestal(R, def, angle, menuTurretAngle, elevation = 0.18, equippedParts = null) {
+  function glPushTankOnPedestal(R, def, angle, menuTurretAngle, elevation = 0.18, equippedParts = null, repairCore = false) {
     // Temporarily render tank parts elevated when pedestal is shown
     const origDrawPart = R.drawPart;
     const origDrawQuad = R.drawQuad;
@@ -7670,7 +7972,8 @@ window.BTW = window.BTW || {};
         fixedHullPrimary: !!def.fixedHullPrimary,
         useCamo: def.useCamo,
         scale: 1.35,
-        equippedParts: equippedParts || ((window.BTW && window.BTW.Game && window.BTW.Game.getTankParts && def) ? window.BTW.Game.getTankParts(def.id) : null)
+        equippedParts: equippedParts || ((window.BTW && window.BTW.Game && window.BTW.Game.getTankParts && def) ? window.BTW.Game.getTankParts(def.id) : null),
+        repairCore: !!repairCore
       });
     } finally {
       if (elevation !== 0) {

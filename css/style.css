@@ -1233,6 +1233,36 @@ button, input, select, textarea {
   display: block;
 }
 
+.teleporter-charge-hud {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  margin: 8px 10px 0 0;
+  background: radial-gradient(circle at 50% 50%, #0d2b6b 0%, #061538 100%);
+  border: 4px solid #38bdf8;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: teleporterChargePulse 1.05s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.teleporter-charge-hud.hidden {
+  display: none;
+}
+
+@keyframes teleporterChargePulse {
+  0%, 100% {
+    transform: scale(0.95);
+    border-color: #38bdf8;
+  }
+  50% {
+    transform: scale(1.08);
+    border-color: #bae6fd;
+  }
+}
+
 /* Bottom HUD: Clean Tactical Skills Bar (No instructions hint) */
 .hud-bottom {
   display: flex;
@@ -4344,6 +4374,44 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
 }
 
 /* Territory War Frontline Status Bar */
+.hud-stealth-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(320px, 60vw);
+  background: rgba(12, 17, 26, 0.88);
+  border: 2px solid #354766;
+  padding: 6px 10px;
+  z-index: 25;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hud-stealth-label {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 9px;
+  color: #cbd5e1;
+  text-align: center;
+  letter-spacing: 0.5px;
+}
+
+.hud-stealth-track {
+  width: 100%;
+  height: 10px;
+  background: #0a0f18;
+  border: 1px solid #2a3952;
+  overflow: hidden;
+}
+
+.hud-stealth-fill {
+  height: 100%;
+  background: #38ef7d;
+  transition: width 0.14s ease, background 0.14s ease;
+}
+
 .hud-territory-bar {
   display: flex;
   align-items: center;
@@ -5256,6 +5324,55 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
   color: #4f647d !important;
   font-family: 'Press Start 2P', monospace;
   font-size: 6.5px;
+}
+
+.ai-variant-bar {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #2a3952;
+}
+
+.ai-variant-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: #7dd3fc;
+  letter-spacing: 0.6px;
+  margin-bottom: 6px;
+}
+
+.ai-variant-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ai-var-btn {
+  border: 1.5px solid #354766;
+  background: #141c2b;
+  color: #cbd5e1;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 0;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.ai-var-btn:hover:not(:disabled) {
+  border-color: #ffcc33;
+  color: #ffffff;
+}
+
+.ai-var-btn.active {
+  background: #2b4570;
+  border-color: #ffcc33;
+  color: #ffcc33;
+}
+
+.ai-var-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Tactical Supplies Grid inside Upgrades Panel */

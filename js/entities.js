@@ -161,6 +161,10 @@ window.BTW = window.BTW || {};
       this.isDuel = isDuel;
       this.isCoop = isCoop;
       this.mapDef = mapDef;
+      this.isStealthMission = !!(mapDef && mapDef.isStealthMission);
+      this.stealthSpottedCount = 0;
+      this.stealthReinforceCooldown = 0;
+      this.objectivePoint = (mapDef && mapDef.objectivePoint) ? { ...mapDef.objectivePoint } : null;
       this.isTerritory = !!(mapDef && (mapDef.id === 'territory_war' || mapDef.isTerritory));
       this.spawnTokens = 0;
       this.allies = [];
@@ -463,6 +467,26 @@ window.BTW = window.BTW || {};
         this.initPlayer(playerSpawn.x, playerSpawn.z);
       }
 
+      if (this.isStealthMission && mapDef && Array.isArray(mapDef.stealthSpawns)) {
+        for (const sp of mapDef.stealthSpawns) {
+          const se = this.spawnEnemy(sp.code, sp.x, sp.z, this.enemyScaleMult || 1.0);
+          if (se) {
+            se.stealthBehavior = sp.behavior || 'hold';
+            se.watchAngle = sp.watchAngle !== undefined ? sp.watchAngle : Math.PI;
+            se.sweepAmp = sp.sweepAmp !== undefined ? sp.sweepAmp : 0.22;
+            se.postX = sp.x;
+            se.postZ = sp.z;
+            se.bodyAngle = se.watchAngle;
+            se.turretAngle = se.watchAngle;
+            se.patrolRoute = Array.isArray(sp.patrolRoute) ? sp.patrolRoute : null;
+            se.patrolIdx = 0;
+            se.stealthAlerted = false;
+            se.stealthAlertTimer = 0;
+            se.stealthLastHp = se.hp;
+          }
+        }
+      }
+
       if (this.isTerritory) {
         let rawStrongpoints = null;
         if (mapDef && Array.isArray(mapDef.strongpoints) && mapDef.strongpoints.length > 0) {
@@ -736,6 +760,10 @@ window.BTW = window.BTW || {};
         reflectionChance: stats.reflectionChance || 0,
         turnRateMult: stats.turnRateMult || 1.0,
         bulletSpeedMult: stats.bulletSpeedMult || 1.0,
+        aiBounceBonus: (stats.aiVariantMeta && stats.aiVariantMeta.bounceAdd) || 0,
+        aiSplashRadius: (stats.aiVariantMeta && stats.aiVariantMeta.splashAdd) || 0,
+        hasRegenCore: !!(stats.aiVariantMeta && stats.aiVariantMeta.repairCore),
+        repairCore: !!(stats.aiVariantMeta && stats.aiVariantMeta.repairCore),
         effects: new Set(stats.effects || []),
         overage: 0,
         hardenedCharges: (stats.effects && stats.effects.includes('Hardened III')) ? 5 : ((stats.effects && stats.effects.includes('Hardened')) ? 3 : 0),
@@ -2799,10 +2827,16 @@ window.BTW = window.BTW || {};
             this.rollPremiumFragmentDrop(tank.x, tank.z);
           }
         }
+        if (tank.jousterRecoilAmount > 0 && tank.jousterRecoilSource && !tank.jousterRecoilSource.dead) {
+          const healBack = +(tank.jousterRecoilAmount * 0.75).toFixed(2);
+          tank.jousterRecoilSource.hp = Math.min(tank.jousterRecoilSource.maxHp, +(tank.jousterRecoilSource.hp + healBack).toFixed(2));
+          this.addTextPopup(tank.jousterRecoilSource.x, tank.jousterRecoilSource.z - 0.55, `+${Math.round(healBack)} HP`, '#4ade80');
+          tank.jousterRecoilAmount = 0;
+        }
         const invisDur = (shooterTank && (shooterTank.invisOnKillDuration || (shooterTank.def && shooterTank.def.invisOnKillDuration))) || 0;
         if (invisDur > 0 && shooterTank !== tank && !shooterTank.dead) {
           shooterTank.invisibleTimer = invisDur;
-          this.addTextPopup(shooterTank.x, shooterTank.z, 'SHADOW VANISH!', '#94a3b8');
+          this.addTextPopup(shooterTank.x, shooterTank.z, 'HIDDEN!', '#94a3b8');
           if (!this.isSimulator) {
             this.addParticles(shooterTank.x, 0.45, shooterTank.z, 12, '#64748b', 3.4, 0.14, 7, 0.9);
           }
@@ -3835,13 +3869,42 @@ window.BTW = window.BTW || {};
         const dxStep = Math.cos(dAng) * (dashDist / steps);
         const dzStep = Math.sin(dAng) * (dashDist / steps);
         const hitSet = new Set();
+        let recoilApplied = false;
+        let dashRecoil = 0;
         const pool = this.isSimulator ? (this.simTanks || this.enemies) : (owner === 'player' ? this.enemies : [this.player]);
+        const rad = tank.radius || 0.37;
         for (let i = 0; i < steps; i++) {
           const nx = tank.x + dxStep;
           const nz = tank.z + dzStep;
-          if (!this.canOccupy(nx, nz, tank.radius || 0.37, true)) break;
-          tank.x = nx;
-          tank.z = nz;
+          let moved = false;
+          if (!this.checkSolidCircle(nx, nz, rad)) {
+            tank.x = nx;
+            tank.z = nz;
+            moved = true;
+          } else {
+            if (!this.checkSolidCircle(nx, tank.z, rad)) {
+              tank.x = nx;
+              moved = true;
+            }
+            if (!this.checkSolidCircle(tank.x, nz, rad)) {
+              tank.z = nz;
+              moved = true;
+            }
+            if (!moved) {
+              // Small corner-slip nudge perpendicular to dash direction
+              const perpX = -Math.sin(dAng) * 0.16;
+              const perpZ = Math.cos(dAng) * 0.16;
+              for (const sgn of [1, -1]) {
+                if (!this.checkSolidCircle(nx + perpX * sgn, nz + perpZ * sgn, rad)) {
+                  tank.x = nx + perpX * sgn;
+                  tank.z = nz + perpZ * sgn;
+                  moved = true;
+                  break;
+                }
+              }
+            }
+          }
+          if (!moved) break;
           if (!this.isSimulator) {
             this.addParticles(tank.x, 0.3, tank.z, 2, '#dc2626', 2.4, 0.10, 4, 0.8);
           }
@@ -3849,15 +3912,22 @@ window.BTW = window.BTW || {};
             if (!tgt || tgt.dead || tgt.downed || tgt === tank || hitSet.has(tgt)) continue;
             if (Math.hypot(tgt.x - tank.x, tgt.z - tank.z) <= (tank.radius || 0.37) + (tgt.radius || 0.37) + 0.45) {
               hitSet.add(tgt);
+              if (!recoilApplied) {
+                recoilApplied = true;
+                dashRecoil = Math.max(1, +(tank.hp * 0.10).toFixed(2));
+                tank.hp = Math.max(1, +(tank.hp - dashRecoil).toFixed(2));
+                this.addTextPopup(tank.x, tank.z - 0.35, `-${Math.round(dashRecoil)} RECOIL`, '#fca5a5');
+                tgt.jousterRecoilSource = tank;
+                tgt.jousterRecoilAmount = (tgt.jousterRecoilAmount || 0) + dashRecoil;
+              }
               this.damageTank(tgt, tank.damage, tank);
               this.addParticles(tgt.x, 0.5, tgt.z, 10, '#ffffff', 4.5, 0.14, 7, 0.95);
             }
           }
         }
-        const selfRecoil = Math.max(1, +(tank.hp * 0.10).toFixed(2));
-        tank.hp = Math.max(1, +(tank.hp - selfRecoil).toFixed(2));
-        this.addTextPopup(tank.x, tank.z - 0.35, `-${Math.round(selfRecoil)} RECOIL`, '#fca5a5');
-        window.BTW.Audio.shootHeavy();
+        if (window.BTW && window.BTW.Audio && typeof window.BTW.Audio.shootArtillery === 'function') {
+          window.BTW.Audio.shootArtillery();
+        }
         this.shake = Math.max(this.shake, 0.18);
       } else if (wType === 'sensor_cannon') {
         window.BTW.Audio.shootCannon();
@@ -3875,6 +3945,26 @@ window.BTW = window.BTW || {};
           damage: tank.damage,
           color: '#2dd4bf',
           size: 0.18,
+          bounces: 0,
+          life: 2.2,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
+      } else if (wType === 'teleporter_cannon') {
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(mx, mz, 0.22, 0.72, 1.0, 3.2);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'teleporter_shot',
+          x: mx,
+          y: 0.45 * S,
+          z: mz,
+          angle: ang,
+          speed: 14.5 * spdMult,
+          damage: tank.damage,
+          color: '#38bdf8',
+          size: 0.16,
           bounces: 0,
           life: 2.2,
           shooterTank: tank,
@@ -4119,6 +4209,10 @@ window.BTW = window.BTW || {};
       const effPierce = b.isPhaseSplit ? (b.pierce || 0) : Math.max(b.pierce || 0, techPierce);
       const techBounces = hasEff('Ricochet II') ? 3 : (hasEff('Ricochet') ? 2 : 0);
       let effBounces = b.isPhaseSplit ? (b.bounces || 0) : Math.max(b.bounces || 0, techBounces);
+      if (st && st.isPlayer) {
+        if (st.aiSplashRadius > 0 && !(b.splash > 0)) b.splash = st.aiSplashRadius;
+        if (st.aiBounceBonus > 0) effBounces = Math.max(effBounces || 0, (b.bounces || 0) + st.aiBounceBonus);
+      }
       if (st && !st.isPlayer) {
         if (st.enemySplashRadius > 0 && !(b.splash > 0)) b.splash = st.enemySplashRadius;
         if (st.enemyBounceBonus > 0) effBounces = Math.max(effBounces || 0, (b.bounces || 0) + st.enemyBounceBonus);
@@ -4190,6 +4284,16 @@ window.BTW = window.BTW || {};
         shooterId: b.shooterId !== undefined ? b.shooterId : (b.shooterTank ? b.shooterTank.id : null),
         isBigExplosion: !!b.isBigExplosion,
         isHeavySiege: !!b.isHeavySiege,
+        potionEffect: b.potionEffect || null,
+        originX: b.originX,
+        originZ: b.originZ,
+        ghostOriginX: b.ghostOriginX,
+        ghostOriginZ: b.ghostOriginZ,
+        maxGhostDist: b.maxGhostDist || 25,
+        shotAtTime: b.shotAtTime,
+        traveledOut: b.traveledOut || 0,
+        maxOutDist: b.maxOutDist || 8.0,
+        returning: !!b.returning,
         detonated: false,
         hitSet: new Set(),
         trailTimer: 0,
@@ -4198,6 +4302,102 @@ window.BTW = window.BTW || {};
       };
       this.bullets.push(bullet);
       return bullet;
+    }
+
+    spawnTeleporterGhost(x, z, sourceBullet) {
+      if (!sourceBullet) return null;
+      const st = sourceBullet.shooterTank || null;
+      if (st && st.activeTeleporterGhost) {
+        st.activeTeleporterGhost.life = 0;
+        st.activeTeleporterGhost = null;
+      }
+      const maxDist = (st && st.def && st.def.maxTeleportDist) || 25;
+      const ghost = this.spawnBullet({
+        owner: sourceBullet.owner,
+        kind: 'teleporter_ghost',
+        x,
+        y: sourceBullet.y || 0.45,
+        z,
+        angle: sourceBullet.angle,
+        speed: sourceBullet.speed || 14.5,
+        damage: 0,
+        color: '#38bdf8',
+        size: 0.22,
+        bounces: 0,
+        pierce: 999,
+        life: 2.5,
+        ghostOriginX: st ? st.x : x,
+        ghostOriginZ: st ? st.z : z,
+        maxGhostDist: maxDist,
+        shooterTank: st,
+        shooterId: sourceBullet.shooterId !== undefined ? sourceBullet.shooterId : (st ? st.id : null)
+      });
+      if (st) st.activeTeleporterGhost = ghost;
+      if (!this.isSimulator) {
+        this.addParticles(x, 0.45, z, 8, '#38bdf8', 3.4, 0.14, 8, 0.95);
+      }
+      return ghost;
+    }
+
+    teleportTankToGhost(tank, ghost) {
+      if (!tank || tank.dead || !ghost || ghost.life <= 0) return false;
+      const maxDist = (tank.def && tank.def.maxTeleportDist) || 25;
+      let dx = ghost.x - tank.x;
+      let dz = ghost.z - tank.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > maxDist && dist > 1e-6) {
+        const s = maxDist / dist;
+        dx *= s;
+        dz *= s;
+      }
+      const margin = 1.2;
+      const clampX = (v) => Math.max(margin, Math.min((this.cols || 20) - margin, v));
+      const clampZ = (v) => Math.max(margin, Math.min((this.rows || 20) - margin, v));
+      const rad = tank.radius || 0.37;
+      let destX = clampX(tank.x + dx);
+      let destZ = clampZ(tank.z + dz);
+
+      if (this.checkSolidCircle(destX, destZ, rad)) {
+        let found = false;
+        for (const rStep of [0.35, 0.7, 1.1, 1.5, 2.0]) {
+          for (let i = 0; i < 12; i++) {
+            const ang = (i / 12) * Math.PI * 2;
+            const cx = clampX(destX + Math.cos(ang) * rStep);
+            const cz = clampZ(destZ + Math.sin(ang) * rStep);
+            if (Math.hypot(cx - tank.x, cz - tank.z) <= maxDist && !this.checkSolidCircle(cx, cz, rad)) {
+              destX = cx;
+              destZ = cz;
+              found = true;
+              break;
+            }
+          }
+          if (found) break;
+        }
+        if (!found) {
+          ghost.life = 0;
+          tank.activeTeleporterGhost = null;
+          this.addTextPopup(tank.x, tank.z - 0.3, 'BLOCKED!', '#f87171');
+          return false;
+        }
+      }
+
+      const oldX = tank.x;
+      const oldZ = tank.z;
+      tank.x = destX;
+      tank.z = destZ;
+      ghost.life = 0;
+      tank.activeTeleporterGhost = null;
+
+      if (!this.isSimulator) {
+        this.addParticles(oldX, 0.5, oldZ, 12, '#38bdf8', 4.0, 0.16, 8, 1.0);
+        this.addParticles(destX, 0.5, destZ, 14, '#bae6fd', 4.6, 0.18, 9, 1.05);
+        this.addLightFlash(destX, destZ, 0.25, 0.78, 1.0, 3.8);
+        this.addTextPopup(destX, destZ - 0.35, 'BLINK!', '#38bdf8');
+      }
+      if (window.BTW && window.BTW.Audio && typeof window.BTW.Audio.powerup === 'function') {
+        window.BTW.Audio.powerup();
+      }
+      return true;
     }
 
     placePlayerMine() {
@@ -4551,6 +4751,12 @@ window.BTW = window.BTW || {};
         if (p.netStuckTimer > 0) p.netStuckTimer = Math.max(0, p.netStuckTimer - dt);
         if (p.netSlowTimer > 0) p.netSlowTimer = Math.max(0, p.netSlowTimer - dt);
         if (p.invisibleTimer > 0) p.invisibleTimer = Math.max(0, p.invisibleTimer - dt);
+        if (p.hasRegenCore && p.hp > 0 && p.hp < p.maxHp) {
+          p.regenOutOfCombatTimer = (p.regenOutOfCombatTimer || 0) + dt;
+          if (p.regenOutOfCombatTimer >= 3.5) {
+            p.hp = Math.min(p.maxHp, p.hp + Math.min(18, p.maxHp * 0.025) * dt);
+          }
+        }
         if (this.updateTechEffects) this.updateTechEffects(p, dt);
         if (this.updateEnemyStatusEffects) this.updateEnemyStatusEffects(dt);
         const teamFR = this.getTeamBuff ? this.getTeamBuff(p, 'fireRateMult') : 1.0;
@@ -4608,6 +4814,31 @@ window.BTW = window.BTW || {};
                 p.detonateHoldLock = false;
               }
               if (!p.detonateHoldLock && (input.firing || input.fireJustPressed) && p.fireCooldown <= 0) {
+                p.fireCooldown = 1.0 / p.fireRate;
+                p.lastFireCooldown = p.fireCooldown;
+                const myNetId = this.game.net && this.game.net.myId ? this.game.net.myId : 'local';
+                const projId = `${myNetId}_${++this.nextProjectileSeq}`;
+                this.fireTankWeapon(p, input.aimWorldX, input.aimWorldZ, { slot: 'primary', projectileId: projId });
+                this.emitFireNet(p, input.aimWorldX, input.aimWorldZ, 'primary', projId);
+              }
+            }
+          } else if (wType === 'teleporter_cannon') {
+            if (p.activeTeleporterGhost && p.activeTeleporterGhost.life <= 0) {
+              p.activeTeleporterGhost = null;
+            }
+            if (!input.firing) {
+              p.teleportHoldLock = false;
+            }
+            if (p.activeTeleporterGhost) {
+              if (input.fireJustPressed) {
+                this.teleportTankToGhost(p, p.activeTeleporterGhost);
+                p.teleportHoldLock = true;
+              }
+            } else {
+              if (input.fireJustPressed) {
+                p.teleportHoldLock = false;
+              }
+              if (!p.teleportHoldLock && (input.firing || input.fireJustPressed) && p.fireCooldown <= 0) {
                 p.fireCooldown = 1.0 / p.fireRate;
                 p.lastFireCooldown = p.fireCooldown;
                 const myNetId = this.game.net && this.game.net.myId ? this.game.net.myId : 'local';
@@ -4854,6 +5085,21 @@ window.BTW = window.BTW || {};
 
       // 4. Update Bullets
       this.updateBullets(dt);
+
+      if (this.isStealthMission) {
+        let curSpotted = 0;
+        for (const e of this.enemies) {
+          if (e && !e.dead && e.canSeePlayerNow) curSpotted++;
+        }
+        this.stealthSpottedCount = curSpotted;
+        if (this.stealthReinforceCooldown > 0) {
+          this.stealthReinforceCooldown = Math.max(0, this.stealthReinforceCooldown - dt);
+        }
+        if (curSpotted >= 5 && this.stealthReinforceCooldown <= 0 && p && !p.dead) {
+          this.stealthReinforceCooldown = 25.0;
+          this.spawnStealthReinforcements(p.x, p.z);
+        }
+      }
 
       // 5. Update Beams
       for (const bm of this.beams) bm.life -= dt;
@@ -5235,6 +5481,7 @@ window.BTW = window.BTW || {};
     }
 
     updateEnemyAI(e, dt) {
+      e.canSeePlayerNow = false;
       if (e.freezeTimer > 0) return;
       if (e.frostTimer > 0) {
         this.moveTank(e, e.frostLockVx || 0, e.frostLockVz || 0, dt);
@@ -5301,6 +5548,113 @@ window.BTW = window.BTW || {};
       }
       const clearLOS = !isBlinded && dist <= e.range * 1.25 && this.hasLineOfSight(e.x, e.z, p.x, p.z, false);
       const softLOS = !isBlinded && !clearLOS && dist <= 6.5 && this.hasLineOfSight(e.x, e.z, p.x, p.z, true);
+
+      // Stealth Mission Perception & Hold / Corner-Peek / Wander AI
+      if (this.isStealthMission) {
+        if (e.stealthLastHp === undefined) e.stealthLastHp = e.hp;
+        if (e.hp < e.stealthLastHp) {
+          e.stealthLastHp = e.hp;
+          if (!e.stealthAlerted) {
+            e.stealthInvestigateTimer = 4.5;
+            e.stealthLookAngle = e.lastHitAngle !== undefined ? e.lastHitAngle : (e.turretAngle + Math.PI);
+            e.stealthInvestigatePos = {
+              x: Math.max(1.5, Math.min(this.cols - 1.5, e.x + Math.cos(e.stealthLookAngle) * 4.0)),
+              z: Math.max(1.5, Math.min(this.rows - 1.5, e.z + Math.sin(e.stealthLookAngle) * 4.0))
+            };
+            this.addTextPopup(e.x, e.z - 0.35, '?', '#fbbf24');
+          }
+        }
+        if (e.stealthInvestigateTimer > 0) {
+          e.stealthInvestigateTimer = Math.max(0, e.stealthInvestigateTimer - dt);
+        }
+        const fovHalf = isScout ? (Math.PI / 3) : (Math.PI / 4.2);
+        const inCone = Math.abs(angleDiff(e.turretAngle, angleToPlayer)) <= fovHalf;
+        const spotDist = isScout ? 13.5 : 11.5;
+        const rawSeePlayer = (clearLOS && inCone && dist <= spotDist) || (softLOS && dist <= 3.8) || dist <= 2.1;
+        if (rawSeePlayer) {
+          e.stealthSeeTime = Math.min(2.0, (e.stealthSeeTime || 0) + dt);
+        } else {
+          e.stealthSeeTime = Math.max(0, (e.stealthSeeTime || 0) - dt * 1.5);
+        }
+        const spottedNow = rawSeePlayer && (e.stealthAlerted || e.stealthInvestigateTimer > 0 || e.stealthSeeTime > 1.0);
+        e.canSeePlayerNow = !!spottedNow;
+        if (spottedNow) {
+          if (!e.stealthAlerted) {
+            this.addTextPopup(e.x, e.z - 0.35, '! SPOTTED !', '#ff4444');
+          }
+          e.stealthAlerted = true;
+          e.stealthAlertTimer = 10.0;
+          for (const ally of this.enemies) {
+            if (!ally || ally === e || ally.dead) continue;
+            const ad = Math.hypot(ally.x - e.x, ally.z - e.z);
+            if (ad <= 6.0 && this.hasLineOfSight(e.x, e.z, ally.x, ally.z, false)) {
+              ally.stealthAlerted = true;
+              ally.stealthAlertTimer = Math.max(ally.stealthAlertTimer || 0, 7.0);
+            }
+          }
+        } else if (e.stealthAlerted) {
+          e.stealthAlertTimer = Math.max(0, (e.stealthAlertTimer || 0) - dt);
+          if (e.stealthAlertTimer <= 0) {
+            e.stealthAlerted = false;
+          }
+        }
+
+        if (!e.stealthAlerted) {
+          const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+          if (e.stealthInvestigateTimer > 0) {
+            const lookBase = e.stealthLookAngle !== undefined ? e.stealthLookAngle : e.turretAngle;
+            const scanSweep = Math.sin((this.elapsed || 0) * 3.4 + (e.id || 0)) * 1.15;
+            e.turretAngle = rotateToward(e.turretAngle, lookBase + scanSweep, 5.0 * dt);
+            if (!e.isStationary && e.stealthInvestigatePos && Math.hypot(e.stealthInvestigatePos.x - e.x, e.stealthInvestigatePos.z - e.z) > 1.0) {
+              e.stealthStepTimer = (e.stealthStepTimer || 0) - dt;
+              if (!e.stealthStepVec || e.stealthStepTimer <= 0) {
+                e.stealthStepVec = this.getFogExploreStep(e.x, e.z, e.stealthInvestigatePos.x, e.stealthInvestigatePos.z);
+                e.stealthStepTimer = 0.3;
+              }
+              const step = e.stealthStepVec;
+              this.moveTank(e, step.mx * e.speed * 0.65 * slowMult, step.mz * e.speed * 0.65 * slowMult, dt);
+            }
+            return;
+          }
+          if (e.stealthBehavior === 'wander' && !e.isStationary) {
+            const route = e.patrolRoute;
+            let goal = null;
+            if (route && route.length > 0) {
+              goal = route[e.patrolIdx % route.length];
+              if (Math.hypot(goal.x - e.x, goal.z - e.z) < 0.8) {
+                e.patrolIdx = (e.patrolIdx + 1) % route.length;
+                goal = route[e.patrolIdx];
+              }
+            } else {
+              if (!e.searchTarget || Math.hypot(e.searchTarget.x - e.x, e.searchTarget.z - e.z) < 1.2) {
+                e.searchTarget = this.pickFogExploreTarget(e.id || 0);
+              }
+              goal = e.searchTarget;
+            }
+            e.stealthStepTimer = (e.stealthStepTimer || 0) - dt;
+            if (!e.stealthStepVec || e.stealthStepTimer <= 0) {
+              e.stealthStepVec = this.getFogExploreStep(e.x, e.z, goal.x, goal.z);
+              e.stealthStepTimer = 0.28;
+            }
+            const step = e.stealthStepVec;
+            const moveAng = Math.atan2(step.mz, step.mx);
+            e.turretAngle = rotateToward(e.turretAngle, moveAng, 3.8 * dt);
+            this.moveTank(e, step.mx * e.speed * 0.65 * slowMult, step.mz * e.speed * 0.65 * slowMult, dt);
+          } else {
+            const baseAng = e.watchAngle !== undefined ? e.watchAngle : Math.PI;
+            const sweep = Math.sin((this.elapsed || 0) * 0.85 + (e.id || 0) * 1.3) * (e.sweepAmp !== undefined ? e.sweepAmp : 0.22);
+            e.turretAngle = rotateToward(e.turretAngle, baseAng + sweep, 2.2 * dt);
+            if (!e.isStationary && e.postX !== undefined) {
+              const pd = Math.hypot(e.postX - e.x, e.postZ - e.z);
+              if (pd > 0.6) {
+                const pa = Math.atan2(e.postZ - e.z, e.postX - e.x);
+                this.moveTank(e, Math.cos(pa) * e.speed * 0.55 * slowMult, Math.sin(pa) * e.speed * 0.55 * slowMult, dt);
+              }
+            }
+          }
+          return;
+        }
+      }
 
       // Fog-of-War enemy perception & group/divide exploration when player is hidden
       if (this.fogOfWar) {
@@ -5551,6 +5905,28 @@ window.BTW = window.BTW || {};
 
       const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
       this.moveTank(e, moveX * e.speed * slowMult, moveZ * e.speed * slowMult, dt);
+    }
+
+    spawnStealthReinforcements(px, pz) {
+      const codes = ['2', '2', '8'];
+      const empties = this.getDynamicEmptySpawns ? this.getDynamicEmptySpawns() : [];
+      const candidates = empties
+        .map(([ex, ez]) => ({ x: ex, z: ez, d: Math.hypot(ex - px, ez - pz) }))
+        .filter((pt) => pt.d >= 8 && pt.d <= 20)
+        .sort((a, b) => a.d - b.d);
+      for (let i = 0; i < codes.length; i++) {
+        const pt = candidates[i * 3] || candidates[i] || { x: px, z: pz };
+        const re = this.spawnEnemy(codes[i], pt.x, pt.z, this.enemyScaleMult || 1.0);
+        if (re) {
+          re.stealthBehavior = 'wander';
+          re.stealthAlerted = true;
+          re.stealthAlertTimer = 18.0;
+          re.stealthLastHp = re.hp;
+        }
+      }
+      if (px !== undefined && pz !== undefined) {
+        this.addTextPopup(px, pz - 0.6, 'REINFORCEMENTS INBOUND!', '#ff4444');
+      }
     }
 
     updateBullets(dt) {
@@ -5831,6 +6207,20 @@ window.BTW = window.BTW || {};
           const prevZ = b.z;
           b.x += b.vx * stepDt;
           b.z += b.vz * stepDt;
+
+          if (b.kind === 'teleporter_ghost') {
+            const ox = b.ghostOriginX !== undefined ? b.ghostOriginX : prevX;
+            const oz = b.ghostOriginZ !== undefined ? b.ghostOriginZ : prevZ;
+            const maxG = b.maxGhostDist || 25;
+            if (
+              b.x < 1 || b.x >= this.cols - 1 || b.z < 1 || b.z >= this.rows - 1 ||
+              Math.hypot(b.x - ox, b.z - oz) >= maxG
+            ) {
+              b.life = 0;
+              break;
+            }
+            continue;
+          }
 
           // Heat: enemies within 1 block left/right of flight path get half-damage Burn
           if (b.hasHeat && !b.isBallistic && targets.length > 0) {
@@ -6402,7 +6792,12 @@ window.BTW = window.BTW || {};
                   b.vx = (b.vx / spd) * b.speed;
                   b.vz = (b.vz / spd) * b.speed;
                   b.angle = Math.atan2(b.vz, b.vx);
+                } else if (b.kind === 'boomerang') {
+                  // Boomerang passes through enemies (tracked per-pass via b.hitSet)
                 } else {
+                  if (b.kind === 'teleporter_shot') {
+                    this.spawnTeleporterGhost(b.x, b.z, b);
+                  }
                   b.life = 0;
                 }
               }

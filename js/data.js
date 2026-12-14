@@ -564,6 +564,24 @@ window.BTW = window.BTW || {};
       baseSpeed: 4.45,
       desc: 'Stealth assassin tank. After every kill, becomes invisible to enemies for 3 seconds.'
     },
+    {
+      id: 'teleporter',
+      name: 'Teleporter',
+      weaponLabel: 'Phase Blink Cannon',
+      weaponType: 'teleporter_cannon',
+      maxTeleportDist: 25,
+      cost: 1450,
+      hullColor: '#1e293b',
+      trimColor: '#38bdf8',
+      turretColor: '#0f172a',
+      useCamo: false,
+      baseHp: 145,
+      baseDamage: 40,
+      baseFireRate: 1.4,
+      fireRateRating: 5,
+      baseSpeed: 3.95,
+      desc: 'Fires a normal round that continues as a translucent ghost projectile when hitting an enemy (max 25 blocks). Click again to teleport to it.'
+    },
     // ==========================================
     // PREMIUM TANKS (Unlocked via 5 Fragments)
     // ==========================================
@@ -4619,7 +4637,7 @@ window.BTW = window.BTW || {};
       'titan_detonator', 'bulldozer', 'calliope', 'trapper',
       'tiger', 't34_85', 'siege_tank',
       'ai_patrol', 'ai_raider', 'ai_ricochet', 'ai_bruiser', 'ai_missile', 'ai_laser', 'ai_commando',
-      'campaign_w5', 'campaign_w10', 'campaign_w15', 'campaign_w20', 'campaign_w25', 'campaign_w30', 'campaign_w35', 'ninja',
+      'campaign_w5', 'campaign_w10', 'campaign_w15', 'campaign_w20', 'campaign_w25', 'campaign_w30', 'campaign_w35', 'ninja', 'teleporter',
       'phantom_recon', 'crimson_vanguard', 'obsidian_colossus', 'apex_predator', 'tempest_striker'
     ],
     tankStats: {
@@ -5112,6 +5130,20 @@ window.BTW = window.BTW || {};
         damageReduction: 0.04,
         reflectionChance: 0.1,
         comments: 'Becomes invisible for 3 seconds after each kill'
+      },
+      teleporter: {
+        sheetName: 'Teleporter',
+        health: 145,
+        damageMult: 1.25,
+        shotSpeedMult: 1.15,
+        fireRateMult: 1.0,
+        turnSpeedMult: 1.1,
+        speedMult: 1.05,
+        critChanceMult: 1.1,
+        critDamageMult: 1.5,
+        damageReduction: 0.04,
+        reflectionChance: 0.05,
+        comments: 'Shot spawns a translucent ghost projectile on impact; second click teleports up to 25 blocks'
       }
     },
     partIds: [
@@ -5322,6 +5354,94 @@ window.BTW = window.BTW || {};
     }
   ];
 
+  // =========================================================================
+  // CAMPAIGN II: TACTICAL STEALTH OPS (Unlocked after clearing Campaign I)
+  // =========================================================================
+  const TAC_1_MAP = [
+    '########################################################', // 0
+    '########################################################', // 1
+    '####..............######################################', // 2  Room 5 (Extraction Vault)
+    '####..............######################################', // 3
+    '####...C....C.....========............................##', // 4
+    '####......................................##..........##', // 5
+    '####...##....##...........................##..........##', // 6
+    '####..............######..########..######............##', // 7
+    '####..............######..########..######...C....X...##', // 8
+    '##################################..######............##', // 9  (sealed NW vertical shortcut)
+    '##################################..######..######..####', // 10
+    '########################............######..######..####', // 11 Room 4 (Security Hall)
+    '########################...C....C...######..######..####', // 12
+    '########################............######..######..####', // 13
+    '########################....####....######..........####', // 14
+    '########################............######..........####', // 15
+    '##########################################..######..####', // 16
+    '################....................######..######..####', // 17 Room 3 (Reactor Chamber)
+    '################...##..........##...######..######..####', // 18
+    '################....................========......X.####', // 19 (Brick flank + barrel)
+    '################...C.....X......C...######..........####', // 20
+    '################....................######..######..####', // 21
+    '################...##..........##...######..######..####', // 22
+    '################....................######..######..####', // 23
+    '################..........==........######..######..####', // 24
+    '##............##..######..##..######................####', // 25 Room 2 (Barracks) -> Corridor
+    '##....C.......##..######......######................####', // 26
+    '##..........................C.......................####', // 27
+    '##............##..######......######..####..######..####', // 28
+    '##..P.........##..######..##..######..####..######..####', // 29 Room 1 (Entry Dock)
+    '##............##..........##........................####', // 30
+    '########################################################'  // 31
+  ];
+
+  const CAMPAIGN_2_LEVELS = [
+    {
+      id: 'tac_1',
+      num: 1,
+      name: 'Operation Silent Corridor',
+      world: 'tactical',
+      biome: 'cyber',
+      fogOfWar: false,
+      isStealthMission: true,
+      parTime: 480,
+      reward: 650,
+      enemyScale: 1.05,
+      objectiveType: 'reach',
+      objectivePoint: { x: 10.5, z: 4.5, radius: 1.65, label: 'EXTRACTION ZONE' },
+      map: TAC_1_MAP,
+      desc: 'Infiltrate the facility and reach the Extraction Zone in the NW Vault. Enemies do not know where you are until they spot you.',
+      stealthSpawns: [
+        // Room 1 & South Entry Corridor
+        { code: '1', x: 11.5, z: 27.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.25 },
+        { code: '1', x: 19.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.20 },
+        { code: '2', x: 22.5, z: 27.5, behavior: 'wander', patrolRoute: [{ x: 15.5, z: 27.5 }, { x: 35.5, z: 27.5 }] },
+        { code: '1', x: 45.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.28 },
+
+        // East Connector & Room 2 (East Hall)
+        { code: '2', x: 42.5, z: 26.5, behavior: 'wander', patrolRoute: [{ x: 36.5, z: 26.5 }, { x: 50.5, z: 26.5 }, { x: 50.5, z: 30.5 }, { x: 36.5, z: 30.5 }] },
+        { code: '3', x: 48.5, z: 20.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.22 },
+        { code: '4', x: 49.5, z: 15.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.20 },
+
+        // Room 3: Reactor Chamber (Large Central Hall)
+        { code: '6', x: 20.5, z: 17.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.16 },
+        { code: '6', x: 33.5, z: 23.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.16 },
+        { code: '1', x: 22.5, z: 21.5, behavior: 'wander', patrolRoute: [{ x: 20.5, z: 21.5 }, { x: 33.5, z: 21.5 }, { x: 33.5, z: 17.5 }, { x: 20.5, z: 17.5 }] },
+        { code: '4', x: 31.5, z: 17.5, behavior: 'wander', patrolRoute: [{ x: 33.5, z: 17.5 }, { x: 20.5, z: 17.5 }, { x: 20.5, z: 21.5 }, { x: 33.5, z: 21.5 }] },
+        { code: '2', x: 17.5, z: 22.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.25 },
+
+        // Room 4: Security Checkpoint (Upper-East & Center)
+        { code: '7', x: 44.5, z: 14.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.35 },
+        { code: '5', x: 48.5, z: 8.5,  behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.22 },
+        { code: '2', x: 28.5, z: 12.5, behavior: 'wander', patrolRoute: [{ x: 25.5, z: 11.5 }, { x: 34.5, z: 11.5 }, { x: 34.5, z: 15.5 }, { x: 25.5, z: 15.5 }] },
+        { code: '3', x: 34.5, z: 13.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.20 },
+
+        // West Corridor & Room 5 (Extraction Vault)
+        { code: '6', x: 17.5, z: 17.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.18 },
+        { code: 'S', x: 15.5, z: 7.5,  behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.20 },
+        { code: '8', x: 11.5, z: 4.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.28 },
+        { code: 'T', x: 6.5,  z: 4.5,  behavior: 'wander', patrolRoute: [{ x: 5.5, z: 2.5 }, { x: 16.5, z: 2.5 }, { x: 16.5, z: 7.5 }, { x: 5.5, z: 7.5 }] }
+      ]
+    }
+  ];
+
   function isTankAvailable(tankId) {
     if (!SHEET_TEST_CONFIG.enabled) return true;
     return SHEET_TEST_CONFIG.availableTankIds.includes(tankId);
@@ -5333,6 +5453,7 @@ window.BTW = window.BTW || {};
     SUPPLIES,
     ENEMIES,
     LEVELS,
+    CAMPAIGN_2_LEVELS,
     CAMPAIGN_WORLDS,
     SURVIVAL_MAP,
     SURVIVAL_ENEMY_SPAWNS,
