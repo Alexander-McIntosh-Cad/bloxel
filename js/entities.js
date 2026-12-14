@@ -2960,6 +2960,9 @@ window.BTW = window.BTW || {};
       const mz = clampedMuzzle.z;
 
       tank.recoil = 1.0;
+      if (tank.invisibleTimer > 0) {
+        tank.invisibleTimer = 0;
+      }
       this.addLightFlash(mx, mz, 1.0, 0.8, 0.35, 3.2);
 
       const isFriend = tank.isPlayer || (this.isCoop && tank.isTeammate) || tank.team === 'player' || !!tank.isAlly;
@@ -5255,7 +5258,24 @@ window.BTW = window.BTW || {};
           }
         }
       }
-      if (candidates.length === 0) return;
+      if (candidates.length === 0) {
+        if (!e.isStationary && this.player && !this.player.dead && !this.player.downed) {
+          if (!e.searchTarget || Math.hypot(e.searchTarget.x - e.x, e.searchTarget.z - e.z) < 1.2) {
+            e.searchTarget = this.pickFogExploreTarget(e.id || 0);
+          }
+          e.searchStepTimer = (e.searchStepTimer || 0) - dt;
+          if (!e.searchStepVec || e.searchStepTimer <= 0) {
+            e.searchStepVec = this.getFogExploreStep(e.x, e.z, e.searchTarget.x, e.searchTarget.z);
+            e.searchStepTimer = 0.35 + Math.random() * 0.15;
+          }
+          const step = e.searchStepVec;
+          const lookAng = Math.atan2(step.mz, step.mx);
+          e.turretAngle = rotateToward(e.turretAngle, lookAng, 4.5 * dt);
+          const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+          this.moveTank(e, step.mx * e.speed * 0.85 * slowMult, step.mz * e.speed * 0.85 * slowMult, dt);
+        }
+        return;
+      }
 
       let target = candidates[0];
       let bestDist = Math.hypot(target.x - e.x, target.z - e.z);

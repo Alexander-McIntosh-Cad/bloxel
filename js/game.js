@@ -55,6 +55,7 @@ window.BTW = window.BTW || {};
       ownedEffects: {},
       installedEffects: {},
       installedEffectsByNode: {},
+      tankStatUpgrades: {},
       shootingMode: 'tap'
     };
   }
@@ -333,6 +334,21 @@ window.BTW = window.BTW || {};
             cleanParts.tankEquipped[t.id] = { gun: g, turret: tr, engine: e };
           }
 
+          const cleanTankStatUpgrades = {};
+          if (parsedObj.tankStatUpgrades && typeof parsedObj.tankStatUpgrades === 'object') {
+            const statDefs = (window.BTW.Data && window.BTW.Data.TANK_STAT_UPGRADES) || [];
+            const maxByKey = {};
+            for (const sd of statDefs) maxByKey[sd.key] = sd.maxTier || 5;
+            for (const [tid, obj] of Object.entries(parsedObj.tankStatUpgrades)) {
+              if (!validTankIds.has(tid) || !obj || typeof obj !== 'object') continue;
+              const entry = {};
+              for (const [k, maxT] of Object.entries(maxByKey)) {
+                entry[k] = cleanInt(obj[k], 0, maxT, 0);
+              }
+              cleanTankStatUpgrades[tid] = entry;
+            }
+          }
+
           this.saveData = {
             coins: cleanInt(parsedObj.coins, 0, Number.MAX_SAFE_INTEGER, 0),
             infiniteCoins: !!parsedObj.infiniteCoins,
@@ -354,6 +370,7 @@ window.BTW = window.BTW || {};
             ownedEffects: cleanOwnedEffects,
             installedEffects: cleanInstalledEffects,
             installedEffectsByNode: cleanInstalledByNode,
+            tankStatUpgrades: cleanTankStatUpgrades,
             shootingMode: (parsedObj.shootingMode === 'joystick') ? 'joystick' : 'tap'
           };
           this.save();
@@ -1317,6 +1334,7 @@ window.BTW = window.BTW || {};
           enemySpawns: (window.BTW.Data.MP_MAPS.find(m => m.id === 'pillar_courtyard') || {}).enemySpawns
         }
       ];
+      this.survivalMapsList = survMaps;
       this.selectedSurvivalMapIdx = 0;
       const updateSurvUI = () => {
         const sm = survMaps[this.selectedSurvivalMapIdx];
@@ -1396,6 +1414,49 @@ window.BTW = window.BTW || {};
         });
       }
 
+      const btnSurvMapSelect = document.getElementById('btn-survival-map-select');
+      if (btnSurvMapSelect) {
+        btnSurvMapSelect.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          document.getElementById('modal-map-select').classList.add('active');
+          this.renderMapSelectModal('survival');
+        });
+      }
+
+      this.survivalFogEnabled = false;
+      const btnSurvModeReg = document.getElementById('btn-survival-mode-regular');
+      const btnSurvModeFog = document.getElementById('btn-survival-mode-fog');
+      const syncSurvFogSwitch = () => {
+        if (btnSurvModeReg) btnSurvModeReg.classList.toggle('active', !this.survivalFogEnabled);
+        if (btnSurvModeFog) btnSurvModeFog.classList.toggle('active', !!this.survivalFogEnabled);
+        const choiceGrid = document.getElementById('survival-choice-grid');
+        if (choiceGrid) choiceGrid.classList.toggle('is-fog', !!this.survivalFogEnabled);
+      };
+      if (btnSurvModeReg) {
+        btnSurvModeReg.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          const btnSurvMapSelect = document.getElementById('btn-survival-map-select');
+      if (btnSurvMapSelect) {
+        btnSurvMapSelect.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          document.getElementById('modal-map-select').classList.add('active');
+          this.renderMapSelectModal('survival');
+        });
+      }
+
+      this.survivalFogEnabled = false;
+          syncSurvFogSwitch();
+        });
+      }
+      if (btnSurvModeFog) {
+        btnSurvModeFog.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          this.survivalFogEnabled = true;
+          syncSurvFogSwitch();
+        });
+      }
+      syncSurvFogSwitch();
+
       const btnSurvClassic = document.getElementById('btn-survival-classic');
       if (btnSurvClassic) {
         btnSurvClassic.addEventListener('click', () => {
@@ -1403,7 +1464,7 @@ window.BTW = window.BTW || {};
           const survModal = document.getElementById('modal-survival-select');
           if (survModal) survModal.classList.remove('active');
           const sm = this.pendingSurvivalMapDef || survMaps[this.selectedSurvivalMapIdx];
-          this.startSurvival(sm, false);
+          this.startSurvival(sm, false, !!this.survivalFogEnabled);
         });
       }
 
@@ -1414,29 +1475,7 @@ window.BTW = window.BTW || {};
           const survModal = document.getElementById('modal-survival-select');
           if (survModal) survModal.classList.remove('active');
           const sm = this.pendingSurvivalMapDef || survMaps[this.selectedSurvivalMapIdx];
-          this.startSurvival(sm, true, false);
-        });
-      }
-
-      const btnSurvFog = document.getElementById('btn-survival-fog');
-      if (btnSurvFog) {
-        btnSurvFog.addEventListener('click', () => {
-          window.BTW.Audio.uiClick();
-          const survModal = document.getElementById('modal-survival-select');
-          if (survModal) survModal.classList.remove('active');
-          const sm = this.pendingSurvivalMapDef || survMaps[this.selectedSurvivalMapIdx];
-          this.startSurvival(sm, false, true);
-        });
-      }
-
-      const btnSurvSquadFog = document.getElementById('btn-survival-squad-fog');
-      if (btnSurvSquadFog) {
-        btnSurvSquadFog.addEventListener('click', () => {
-          window.BTW.Audio.uiClick();
-          const survModal = document.getElementById('modal-survival-select');
-          if (survModal) survModal.classList.remove('active');
-          const sm = this.pendingSurvivalMapDef || survMaps[this.selectedSurvivalMapIdx];
-          this.startSurvival(sm, true, true);
+          this.startSurvival(sm, true, !!this.survivalFogEnabled);
         });
       }
 
@@ -1829,6 +1868,36 @@ window.BTW = window.BTW || {};
         if (this.net && !this.net.inParty) this.net.cleanup();
         this.selectMainMenuTab('play', false);
       });
+
+      const btnCardCreate = document.getElementById('btn-card-create-room');
+      const btnCardJoin = document.getElementById('btn-card-join-lobby');
+      const btnCreateBack = document.getElementById('btn-mp-create-back');
+      const btnJoinBack = document.getElementById('btn-mp-join-back');
+      if (btnCardCreate) {
+        btnCardCreate.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          this.setMpLobbyView('create');
+        });
+      }
+      if (btnCardJoin) {
+        btnCardJoin.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          this.setMpLobbyView('join');
+          this.refreshLobbyBrowser();
+        });
+      }
+      if (btnCreateBack) {
+        btnCreateBack.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          this.setMpLobbyView('cards');
+        });
+      }
+      if (btnJoinBack) {
+        btnJoinBack.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          this.setMpLobbyView('cards');
+        });
+      }
 
       document.getElementById('btn-host-room').addEventListener('click', () => {
         window.BTW.Audio.uiClick();
@@ -2713,10 +2782,36 @@ window.BTW = window.BTW || {};
       this.renderPartyRibbon();
     },
 
-    renderMapSelectModal() {
+    renderMapSelectModal(contextMode = null) {
       const grid = document.getElementById('maps-grid');
       if (!grid) return;
       grid.innerHTML = '';
+
+      if (contextMode === 'survival') {
+        const list = this.survivalMapsList || [];
+        const curIdx = this.selectedSurvivalMapIdx || 0;
+        list.forEach((sm, idx) => {
+          const isSelected = idx === curIdx;
+          const card = document.createElement('div');
+          card.className = `map-card ${isSelected ? 'selected' : ''}`;
+          card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+              <span class="map-card-name">${sm.name}</span>
+              <span class="map-card-tag">${(sm.biome || 'city').toUpperCase()}</span>
+            </div>
+            <div class="map-card-desc">${sm.sub || ''}</div>
+          `;
+          card.addEventListener('click', () => {
+            window.BTW.Audio.uiClick();
+            this.selectedSurvivalMapIdx = idx;
+            this.pendingSurvivalMapDef = sm;
+            document.getElementById('modal-map-select').classList.remove('active');
+          });
+          grid.appendChild(card);
+        });
+        return;
+      }
+
       const curMode = (this.net && this.net.selectedMode) || 'coop';
       const currentMapId = this.net ? this.net.selectedMapId : 'fortress';
 
@@ -2912,7 +3007,17 @@ window.BTW = window.BTW || {};
       });
     },
 
+    setMpLobbyView(view = 'cards') {
+      const grid = document.getElementById('mp-choice-grid');
+      const createSub = document.getElementById('mp-create-subpanel');
+      const joinSub = document.getElementById('mp-lobby-browser');
+      if (grid) grid.style.display = view === 'cards' ? 'grid' : 'none';
+      if (createSub) createSub.style.display = view === 'create' ? 'flex' : 'none';
+      if (joinSub) joinSub.style.display = view === 'join' ? 'block' : 'none';
+    },
+
     resetDuelUI() {
+      this.setMpLobbyView('cards');
       const hostBtn = document.getElementById('btn-host-room');
       const hostDisplay = document.getElementById('host-code-display');
       const joinBtn = document.getElementById('btn-join-room');
@@ -5534,12 +5639,22 @@ window.BTW = window.BTW || {};
       this.mouseDown = false;
       this.clearInputState();
       const modal = document.getElementById('modal-result');
+      const card = modal ? modal.querySelector('.modal-card') : null;
       const title = document.getElementById('result-title');
       const starsEl = document.getElementById('result-stars');
       const sumEl = document.getElementById('result-summary');
       const nextBtn = document.getElementById('btn-next-level');
       const retryBtn = document.getElementById('btn-retry-level');
+      const lbBtn = document.getElementById('btn-result-leaderboard');
       const hangarBtn = document.getElementById('btn-result-hangar');
+
+      if (this._resultAnimCancel) {
+        this._resultAnimCancel();
+        this._resultAnimCancel = null;
+      }
+      if (card) {
+        card.classList.toggle('death-screen', !victory);
+      }
 
       title.textContent = victory ? 'VICTORY!' : (this.sim.isSurvivalDraft ? 'SQUAD DRAFT OVER' : (this.sim.isSurvival ? 'SURVIVAL OVER' : 'TANK DESTROYED'));
       title.style.color = victory ? '#4cd964' : '#ff4d4d';
@@ -5553,16 +5668,107 @@ window.BTW = window.BTW || {};
         starsEl.style.display = 'none';
       }
 
-      sumEl.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+      if (retryBtn) {
+        retryBtn.textContent = victory ? 'REPLAY' : 'RETRY';
+        retryBtn.className = victory ? 'btn btn-blue' : 'btn btn-red';
+      }
+
+      if (lines.length > 1) {
+        const parsedRows = lines.map((l, idx) => {
+          if (idx === 0) return { html: `<div>${l}</div>`, animate: false };
+          const numMatch = l.match(/^(.*?)(\d+(?:\.\d+)?)(.*)$/);
+          if (numMatch) {
+            const prefix = numMatch[1];
+            const target = parseFloat(numMatch[2]);
+            const decimals = numMatch[2].includes('.') ? numMatch[2].split('.')[1].length : 0;
+            const suffix = numMatch[3];
+            return {
+              animate: true,
+              target,
+              decimals,
+              rowId: `res-anim-row-${idx}`,
+              numId: `res-anim-num-${idx}`,
+              html: `<div id="res-anim-row-${idx}" style="opacity:0; transform:translateX(36px); transition:opacity 0.24s ease-out, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);">${prefix}<span id="res-anim-num-${idx}">${decimals > 0 ? (0).toFixed(decimals) : '0'}</span>${suffix}</div>`
+            };
+          }
+          return {
+            animate: true,
+            target: null,
+            decimals: 0,
+            rowId: `res-anim-row-${idx}`,
+            numId: null,
+            html: `<div id="res-anim-row-${idx}" style="opacity:0; transform:translateX(36px); transition:opacity 0.24s ease-out, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);">${l}</div>`
+          };
+        });
+
+        sumEl.innerHTML = parsedRows.map((r) => r.html).join('');
+
+        let cancelled = false;
+        const rafIds = [];
+        const timers = [];
+        this._resultAnimCancel = () => {
+          cancelled = true;
+          for (const id of rafIds) cancelAnimationFrame(id);
+          for (const t of timers) clearTimeout(t);
+        };
+
+        const animateVal = (el, target, decimals, durationMs, done) => {
+          if (!el || cancelled) return;
+          if (target === null || target <= 0) {
+            if (target !== null) el.textContent = decimals > 0 ? target.toFixed(decimals) : '0';
+            if (done) done();
+            return;
+          }
+          const t0 = performance.now();
+          const tick = (now) => {
+            if (cancelled) return;
+            const p = Math.min(1, (now - t0) / durationMs);
+            const eased = 1 - Math.pow(1 - p, 2);
+            const cur = target * eased;
+            el.textContent = decimals > 0 ? cur.toFixed(decimals) : String(Math.round(cur));
+            if (p < 1) {
+              rafIds.push(requestAnimationFrame(tick));
+            } else {
+              el.textContent = decimals > 0 ? target.toFixed(decimals) : String(target);
+              if (done) done();
+            }
+          };
+          rafIds.push(requestAnimationFrame(tick));
+        };
+
+        const animQueue = parsedRows.filter((r) => r.animate);
+        const runStep = (stepIdx) => {
+          if (cancelled || stepIdx >= animQueue.length) return;
+          const item = animQueue[stepIdx];
+          timers.push(setTimeout(() => {
+            if (cancelled) return;
+            const rowEl = document.getElementById(item.rowId);
+            const numEl = item.numId ? document.getElementById(item.numId) : null;
+            if (rowEl) {
+              rowEl.style.opacity = '1';
+              rowEl.style.transform = 'translateX(0)';
+            }
+            animateVal(numEl, item.target, item.decimals, 460, () => runStep(stepIdx + 1));
+          }, 140));
+        };
+        runStep(0);
+      } else {
+        sumEl.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+      }
 
       if (this.net && this.net.inParty) {
         nextBtn.style.display = 'none';
         if (retryBtn) retryBtn.style.display = 'none';
+        if (lbBtn) lbBtn.style.display = 'none';
         if (hangarBtn) hangarBtn.textContent = 'RETURN TO SQUAD';
       } else {
         const hasNext = victory && this.currentLevel && this.currentLevel.id < window.BTW.Data.LEVELS.length;
         nextBtn.style.display = hasNext ? 'inline-flex' : 'none';
         if (retryBtn) retryBtn.style.display = 'inline-flex';
+        if (lbBtn) {
+          const isCampaignResult = !this.sim.isSurvival && !this.sim.isDuel && !this.sim.isTerritory;
+          lbBtn.style.display = isCampaignResult ? 'none' : 'inline-flex';
+        }
         if (hangarBtn) hangarBtn.textContent = 'PLAY MENU';
       }
       modal.classList.add('active');
@@ -6978,12 +7184,25 @@ window.BTW = window.BTW || {};
       fctx.scale(scale, scale);
       fctx.globalCompositeOperation = 'destination-out';
 
-      // Softly dim explored tiles so visited areas remain partially legible
+      // Softly dim explored tiles without grid seams or jagged edges
       if (this.fogExplored && this.fogExplored.size > 0) {
-        const pCenter = R.worldToScreen(fp.x, 0.45, fp.z);
-        const pUnit = R.worldToScreen(fp.x + 1, 0.45, fp.z);
-        const tilePx = (pCenter && pUnit) ? Math.max(18, Math.hypot(pUnit.x - pCenter.x, pUnit.y - pCenter.y)) : 48;
-        fctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+        if (!this._fogExpCanvas) {
+          this._fogExpCanvas = document.createElement('canvas');
+          this._fogExpCtx = this._fogExpCanvas.getContext('2d');
+        }
+        const expW = Math.max(1, Math.floor(fw * 0.5));
+        const expH = Math.max(1, Math.floor(fh * 0.5));
+        if (this._fogExpCanvas.width !== expW || this._fogExpCanvas.height !== expH) {
+          this._fogExpCanvas.width = expW;
+          this._fogExpCanvas.height = expH;
+        }
+        const ectx = this._fogExpCtx;
+        ectx.save();
+        ectx.setTransform(1, 0, 0, 1, 0, 0);
+        ectx.clearRect(0, 0, expW, expH);
+        ectx.scale(expW / cw, expH / ch);
+        ectx.fillStyle = '#000000';
+        ectx.beginPath();
         const camX = this.camX !== undefined ? this.camX : fp.x;
         const camZ = this.camZ !== undefined ? this.camZ : fp.z;
         const minC = Math.max(0, Math.floor(camX - 18));
@@ -6993,11 +7212,27 @@ window.BTW = window.BTW || {};
         for (let r = minR; r <= maxR; r++) {
           for (let c = minC; c <= maxC; c++) {
             if (!this.fogExplored.has(`${c},${r}`)) continue;
-            const sp = R.worldToScreen(c + 0.5, 0.45, r + 0.5);
-            if (!sp || sp.x < -tilePx || sp.x > cw + tilePx || sp.y < -tilePx || sp.y > ch + tilePx) continue;
-            fctx.fillRect(sp.x - tilePx * 0.52, sp.y - tilePx * 0.52, tilePx * 1.04, tilePx * 1.04);
+            const p00 = R.worldToScreen(c - 0.04, 0.0, r - 0.04);
+            const p10 = R.worldToScreen(c + 1.04, 0.0, r - 0.04);
+            const p11 = R.worldToScreen(c + 1.04, 0.0, r + 1.04);
+            const p01 = R.worldToScreen(c - 0.04, 0.0, r + 1.04);
+            if (!p00 || !p10 || !p11 || !p01) continue;
+            ectx.moveTo(p00.x, p00.y);
+            ectx.lineTo(p10.x, p10.y);
+            ectx.lineTo(p11.x, p11.y);
+            ectx.lineTo(p01.x, p01.y);
+            ectx.closePath();
           }
         }
+        ectx.fill();
+        ectx.restore();
+
+        fctx.save();
+        fctx.globalAlpha = 0.44;
+        fctx.filter = 'blur(6px)';
+        fctx.drawImage(this._fogExpCanvas, 0, 0, cw, ch);
+        fctx.filter = 'none';
+        fctx.restore();
       }
 
       // Collect friendly viewers (player + allies + coop teammates)

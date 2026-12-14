@@ -235,12 +235,21 @@
     <!-- SCREEN 2: CAMPAIGN MISSION SELECT -->
     <section id="screen-levels" class="screen">
       <div class="panel levels-modal interactive" style="max-width:740px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:10px; flex-wrap:wrap;">
-          <div class="panel-title" style="margin:0; border:none; padding:0; font-size:14px; color:#9fb3c8;">CAMPAIGN</div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <button id="btn-open-tank-log" class="btn btn-gold btn-sm">TANK LOG</button>
-            <button id="btn-back-hangar" class="btn btn-sm">PLAY MENU</button>
-          </div>
+        <button id="btn-back-hangar" title="Back to Play Menu" aria-label="Back to Play Menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M9.5 6.5V3.2L3 8.8l6.5 5.6v-3.4h4.2c2.5 0 4.2 1.3 4.2 3.2 0 2-1.8 3.3-4.6 3.3H6.8c2.2 1.8 4.8 2.7 7.6 2.7 4.4 0 7.6-2.5 7.6-6.2 0-4.1-3.3-7.5-8.1-7.5H9.5z"/>
+          </svg>
+        </button>
+        <div style="display:flex; justify-content:flex-end; align-items:center; margin-bottom:8px; gap:10px; min-height:28px;">
+          <button id="btn-open-tank-log" class="btn btn-gold btn-sm" title="Enemy Tank Log" aria-label="Enemy Tank Log" style="padding:6px 9px; display:inline-flex; align-items:center; justify-content:center;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              <line x1="9" y1="7" x2="16" y2="7"></line>
+              <line x1="9" y1="11" x2="16" y2="11"></line>
+              <line x1="9" y1="15" x2="13" y2="15"></line>
+            </svg>
+          </button>
         </div>
 
         <div id="selected-world-banner" class="world-big-title">WORLD 1: CITY SECTOR</div>
@@ -285,19 +294,44 @@
           Battle head-to-head in real time using your upgraded custom tanks!
         </p>
 
-        <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px; background:#161f2e; border:2px solid #33485e; border-radius:6px; padding:10px 12px; flex-wrap:wrap;">
-          <input id="input-lobby-name" type="text" maxlength="28" placeholder="LOBBY NAME (OPTIONAL)" style="flex:1; min-width:160px; text-align:left; font-size:12px; padding:8px 10px; border-radius:4px; background:#0c121c; border:2px solid #3c4f70; color:#fff;" />
-          <button id="btn-host-room" class="btn btn-green" style="white-space:nowrap;">CREATE ROOM</button>
-          <div id="duel-status-join" style="font-size:12px; color:var(--accent-gold); font-weight:800; width:100%; display:none;"></div>
+        <!-- Two Large Portrait Render Cards: CREATE ROOM / JOIN LOBBY -->
+        <div id="mp-choice-grid" class="mp-choice-grid">
+          <button type="button" id="btn-card-create-room" class="mp-choice-card card-create-room">
+            <div class="mp-choice-bg"></div>
+            <div class="mp-choice-scrim"></div>
+            <div class="mp-choice-title">CREATE ROOM</div>
+            <div class="mp-choice-desc">Host a new lobby for friends or open matchmaking.</div>
+          </button>
+          <button type="button" id="btn-card-join-lobby" class="mp-choice-card card-join-lobby">
+            <div class="mp-choice-bg"></div>
+            <div class="mp-choice-scrim"></div>
+            <div class="mp-choice-title">JOIN LOBBY</div>
+            <div class="mp-choice-desc">Browse active rooms or enter a 4-letter code.</div>
+          </button>
         </div>
 
+        <!-- Create Room Sub-Panel -->
+        <div id="mp-create-subpanel" style="display:none; flex-direction:column; gap:10px; background:#161f2e; border:2px solid #33485e; padding:14px; text-align:left;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-weight:800; font-size:13px; color:#4cd964;">CREATE ROOM</div>
+            <button id="btn-mp-create-back" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px;">BACK</button>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <input id="input-lobby-name" type="text" maxlength="28" placeholder="LOBBY NAME (OPTIONAL)" style="flex:1; min-width:160px; text-align:left; font-size:12px; padding:8px 10px; border-radius:4px; background:#0c121c; border:2px solid #3c4f70; color:#fff;" />
+            <button id="btn-host-room" class="btn btn-green" style="white-space:nowrap;">CREATE ROOM</button>
+          </div>
+        </div>
+
+        <div id="duel-status-join" style="font-size:12px; color:var(--accent-gold); font-weight:800; width:100%; display:none; margin-top:8px;"></div>
+
         <!-- Open Lobbies Browser -->
-        <div id="mp-lobby-browser" style="background:#121a27; border:2px solid #2d3e58; border-radius:6px; padding:10px 12px; text-align:left;">
+        <div id="mp-lobby-browser" style="display:none; background:#121a27; border:2px solid #2d3e58; padding:10px 12px; text-align:left;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px;">
             <div style="font-weight:800; font-size:13px; color:#7dd3fc;">JOINABLE LOBBIES</div>
             <div style="display:flex; gap:6px; align-items:center;">
               <button id="btn-toggle-code-join" type="button" class="btn btn-sm" style="padding:4px 8px; font-size:11px;" title="Join by 4-letter code">CODE</button>
               <button id="btn-refresh-lobbies" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px;">REFRESH</button>
+              <button id="btn-mp-join-back" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px;">BACK</button>
             </div>
           </div>
           <div id="code-join-row" style="display:none; gap:6px; align-items:center; margin-bottom:8px;">
@@ -669,37 +703,34 @@
       <div class="modal-card survival-select-card">
         <div class="survival-select-header">
           <div class="modal-title survival-select-title">SURVIVAL</div>
-          <div class="mode-cycle-box" id="survival-cycle-box" style="max-width:360px; width:100%; margin:4px auto 0;">
-            <div class="mode-cycle-content">
-              <button type="button" class="cycle-nav-btn" id="btn-survival-prev" title="Previous Map">◀</button>
-              <div class="mode-cycle-details">
-                <div class="mode-cycle-name" id="survival-cycle-name">SURVIVAL ARENA</div>
-                <span id="survival-cycle-sub" style="display:none;"></span>
-              </div>
-              <button type="button" class="cycle-nav-btn" id="btn-survival-next" title="Next Map">▶</button>
-            </div>
+          <div class="survival-top-tools">
+            <button id="btn-survival-map-select" type="button" class="btn btn-sm btn-blue party-icon-btn" title="Change Map" aria-label="Change Map">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+                <line x1="9" y1="3" x2="9" y2="18"></line>
+                <line x1="15" y1="6" x2="15" y2="21"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="survival-fog-switch" id="survival-fog-switch" role="group" aria-label="Visibility Mode">
+            <button type="button" class="survival-fog-opt active" id="btn-survival-mode-regular" data-fog="0">REGULAR</button>
+            <button type="button" class="survival-fog-opt" id="btn-survival-mode-fog" data-fog="1">FOG OF WAR</button>
           </div>
         </div>
-        <div class="survival-choice-grid">
+        <div class="survival-choice-grid" id="survival-choice-grid">
           <button type="button" class="survival-choice-card choice-classic" id="btn-survival-classic">
-            <div class="survival-choice-tag">SOLO ENDLESS</div>
+            <div class="survival-choice-bg bg-clear"></div>
+            <div class="survival-choice-bg bg-fog"></div>
+            <div class="survival-choice-scrim"></div>
             <div class="survival-choice-title">CLASSIC SURVIVAL</div>
             <div class="survival-choice-desc">Fight solo against endless escalating waves.</div>
           </button>
           <button type="button" class="survival-choice-card choice-draft" id="btn-survival-draft">
-            <div class="survival-choice-tag">SINGLE PLAYER ONLY</div>
+            <div class="survival-choice-bg bg-clear"></div>
+            <div class="survival-choice-bg bg-fog"></div>
+            <div class="survival-choice-scrim"></div>
             <div class="survival-choice-title">SQUAD DRAFT</div>
             <div class="survival-choice-desc">Draft 1 of 3 balanced allies between waves. Dead allies stay gone.</div>
-          </button>
-          <button type="button" class="survival-choice-card choice-fog" id="btn-survival-fog">
-            <div class="survival-choice-tag">SOLO • LIMITED VISION</div>
-            <div class="survival-choice-title">FOG OF WAR</div>
-            <div class="survival-choice-desc">Fight solo in limited turret vision against roaming hunters & Recon Scouts.</div>
-          </button>
-          <button type="button" class="survival-choice-card choice-squad-fog" id="btn-survival-squad-fog">
-            <div class="survival-choice-tag">SQUAD • LIMITED VISION</div>
-            <div class="survival-choice-title">SQUAD FOG OF WAR</div>
-            <div class="survival-choice-desc">Draft allies between waves and hunt enemies through the fog together.</div>
           </button>
         </div>
         <div class="modal-actions survival-select-actions">
@@ -844,7 +875,7 @@
         <div id="result-summary" class="reward-summary"></div>
         <div class="modal-actions">
           <button id="btn-next-level" class="btn btn-green">NEXT MISSION</button>
-          <button id="btn-retry-level" class="btn btn-blue">REPLAY</button>
+          <button id="btn-retry-level" class="btn btn-red">RETRY</button>
           <button id="btn-result-leaderboard" class="btn btn-purple" style="font-weight:bold;">🏆 LEADERBOARD</button>
           <button id="btn-result-hangar" class="btn btn-gold">PLAY MENU</button>
         </div>
