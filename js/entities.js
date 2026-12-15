@@ -3804,13 +3804,31 @@ window.BTW = window.BTW || {};
         tank.activeDetonatorBullet = bullet;
       } else if (wType === 'potion_cannon') {
         window.BTW.Audio.shootArtillery();
-        const cycle = ['burn', 'freeze', 'slow', 'weaken'];
-        const idx = (tank.potionCycleIdx || 0) % cycle.length;
-        tank.potionCycleIdx = (idx + 1) % cycle.length;
-        const pType = cycle[idx];
+        if (tank.mana === undefined) {
+          tank.maxMana = 100;
+          tank.mana = 100;
+        }
+        let pType = null;
+        let manaCost = 0;
+        if (tank.mana >= 40) {
+          pType = 'burn';
+          manaCost = 40;
+        } else if (tank.mana >= 30) {
+          pType = 'freeze';
+          manaCost = 30;
+        } else if (tank.mana >= 20) {
+          pType = 'slow';
+          manaCost = 20;
+        } else if (tank.mana >= 10) {
+          pType = 'weaken';
+          manaCost = 10;
+        }
+        if (manaCost > 0) {
+          tank.mana = Math.max(0, tank.mana - manaCost);
+        }
         const pColors = { burn: '#ff5522', freeze: '#38bdf8', slow: '#a855f7', weaken: '#eab308' };
-        const pCol = pColors[pType] || '#8b5cf6';
-        this.addLightFlash(mx, mz, 0.7, 0.4, 1.0, 3.4);
+        const pCol = pType ? (pColors[pType] || '#8b5cf6') : '#94a3b8';
+        this.addLightFlash(mx, mz, pType ? 0.7 : 0.4, pType ? 0.4 : 0.45, pType ? 1.0 : 0.55, 3.4);
         this.addParticles(mx, 0.45 * S, mz, 7, pCol, 3.4, 0.12, 6, 0.95);
         this.spawnBullet({
           id: projectileId,
@@ -3823,7 +3841,7 @@ window.BTW = window.BTW || {};
           angle: ang,
           speed: 10.5 * spdMult,
           damage: tank.damage,
-          splash: tDef.splashRadius || 2.1,
+          splash: pType ? (tDef.splashRadius || 2.1) : 0,
           color: pCol,
           size: 0.22,
           bounces: 0,
@@ -3965,6 +3983,26 @@ window.BTW = window.BTW || {};
           damage: tank.damage,
           color: '#38bdf8',
           size: 0.16,
+          bounces: 0,
+          life: 2.2,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
+      } else if (wType === 'burst_cannon') {
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(mx, mz, 1.0, 0.78, 0.25, 2.8);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'shell',
+          x: mx,
+          y: 0.45 * S,
+          z: mz,
+          angle: ang,
+          speed: 15.5 * spdMult,
+          damage: tank.damage,
+          color: '#fbbf24',
+          size: 0.14,
           bounces: 0,
           life: 2.2,
           shooterTank: tank,
@@ -4728,6 +4766,24 @@ window.BTW = window.BTW || {};
       if (this.remotePlayers) {
         for (const rp of this.remotePlayers.values()) updateSiege(rp);
       }
+
+      // Regenerate mana (15/sec up to 100) for Potion Tanks
+      const updateMana = (t) => {
+        if (!t || t.dead) return;
+        const wType = (t.def && t.def.weaponType) || t.weaponType;
+        if (wType === 'potion_cannon') {
+          if (t.mana === undefined) {
+            t.maxMana = 100;
+            t.mana = 100;
+          }
+          t.mana = Math.min(t.maxMana || 100, t.mana + 15 * dt);
+        }
+      };
+      updateMana(this.player);
+      for (const e of this.enemies) updateMana(e);
+      if (this.allies) for (const a of this.allies) updateMana(a);
+      if (this.remotePlayers) for (const rp of this.remotePlayers.values()) updateMana(rp);
+      if (this.simTanks) for (const st of this.simTanks) updateMana(st);
       if (this.teammate) updateSiege(this.teammate);
 
       // 1. Update Player
@@ -4846,6 +4902,31 @@ window.BTW = window.BTW || {};
                 this.fireTankWeapon(p, input.aimWorldX, input.aimWorldZ, { slot: 'primary', projectileId: projId });
                 this.emitFireNet(p, input.aimWorldX, input.aimWorldZ, 'primary', projId);
               }
+            }
+          } else if (wType === 'burst_cannon') {
+            const effRate = (p.netStuckTimer > 0 || p.netSlowTimer > 0) ? (p.fireRate * 0.5) : p.fireRate;
+            const burstGap = (p.def && p.def.burstInterval) || 0.065;
+            if (p.burstShotsLeft > 0) {
+              p.burstTimer = (p.burstTimer || 0) - dt;
+              if (p.burstTimer <= 0) {
+                this.fireTankWeapon(p, input.aimWorldX, input.aimWorldZ, { slot: 'primary' });
+                this.emitFireNet(p, input.aimWorldX, input.aimWorldZ, 'primary', null);
+                p.burstShotsLeft--;
+                if (p.burstShotsLeft > 0) {
+                  p.burstTimer = burstGap;
+                } else {
+                  p.fireCooldown = 1.0 / effRate;
+                  p.lastFireCooldown = p.fireCooldown;
+                }
+              }
+            } else if ((input.firing || input.fireJustPressed) && p.fireCooldown <= 0) {
+              const totalBurst = (p.def && p.def.burstCount) || 3;
+              this.fireTankWeapon(p, input.aimWorldX, input.aimWorldZ, { slot: 'primary' });
+              this.emitFireNet(p, input.aimWorldX, input.aimWorldZ, 'primary', null);
+              p.burstShotsLeft = Math.max(0, totalBurst - 1);
+              p.burstTimer = burstGap;
+              p.fireCooldown = (p.burstShotsLeft * burstGap) + (1.0 / effRate);
+              p.lastFireCooldown = p.fireCooldown;
             }
           } else if (wType === 'bulldozer_blade') {
             if (input.fireJustPressed && p.fireCooldown <= 0) {
@@ -5961,7 +6042,7 @@ window.BTW = window.BTW || {};
           } else if ((b.kind === 'detonator_orb' || b.kind === 'splitter_orb') && !b.detonated) {
             this.detonateBullet(b);
           } else if (b.kind === 'potion_orb') {
-            this.spawnPotionZone(b.x, b.z, b);
+            if (b.potionEffect) this.spawnPotionZone(b.x, b.z, b);
           } else if (b.kind === 'sensor_round') {
             this.resolveSensorHitAt(b.x, b.z, b);
           }
@@ -6271,7 +6352,7 @@ window.BTW = window.BTW || {};
               continue;
             }
             if (b.kind === 'potion_orb') {
-              this.spawnPotionZone(prevX, prevZ, b);
+              if (b.potionEffect) this.spawnPotionZone(prevX, prevZ, b);
               b.life = 0;
               break;
             }
@@ -6615,7 +6696,7 @@ window.BTW = window.BTW || {};
                 hitDmg = +(hitDmg * (1.0 + Math.min(2.0, travelDist * 0.14))).toFixed(2);
               }
               if (b.kind === 'potion_orb') {
-                this.spawnPotionZone(b.x, b.z, b);
+                if (b.potionEffect) this.spawnPotionZone(b.x, b.z, b);
               }
               if (b.kind === 'sensor_round') {
                 this.resolveSensorHitAt(b.x, b.z, b, t);

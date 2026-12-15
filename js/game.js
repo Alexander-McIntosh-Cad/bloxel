@@ -7742,6 +7742,41 @@ window.BTW = window.BTW || {};
         }
       }
 
+      // Potion Tank Overhead Mana Bar (0-100, fills 15/sec)
+      const manaTanks = [
+        sim.player,
+        ...(sim.allies || []),
+        ...(sim.enemies || []),
+        ...(sim.remotePlayers ? Array.from(sim.remotePlayers.values()) : [])
+      ];
+      for (const mt of manaTanks) {
+        if (!mt || mt.dead || mt.downed) continue;
+        const wType = (mt.def && mt.def.weaponType) || mt.weaponType;
+        if (wType !== 'potion_cannon') continue;
+        if (mt !== sim.player && !this.isEnemyVisibleInFog(mt, timeSec)) continue;
+        const mana = mt.mana !== undefined ? mt.mana : 100;
+        const maxMana = mt.maxMana || 100;
+        const pct = Math.max(0, Math.min(1, mana / maxMana));
+        const sp = R.worldToScreen(mt.x, 1.08, mt.z);
+        if (!sp) continue;
+        const bw = 44;
+        const bh = 6;
+        const bx = sp.x - bw / 2;
+        const by = sp.y - bh / 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.fillRect(bx, by, bw, bh);
+        const fillCol = mana >= 40 ? '#ff5522' : (mana >= 30 ? '#38bdf8' : (mana >= 20 ? '#a855f7' : (mana >= 10 ? '#eab308' : '#64748b')));
+        ctx.fillStyle = fillCol;
+        ctx.fillRect(bx, by, bw * pct, bh);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        for (const tCost of [10, 20, 30, 40]) {
+          const tx = Math.round(bx + bw * (tCost / maxMana));
+          ctx.fillRect(tx, by, 1, bh);
+        }
+      }
+
       // Remote Players [ALLY] / [OPPONENT] Nameplates & Health / Downed Overlays
       const remotes = sim.remotePlayers && sim.remotePlayers.size > 0
         ? Array.from(sim.remotePlayers.values())

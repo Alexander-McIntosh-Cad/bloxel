@@ -426,7 +426,7 @@ window.BTW = window.BTW || {};
       fireRateRating: 4,
       baseSpeed: 3.85,
       splashRadius: 2.1,
-      desc: 'Shoots alchemical AoE flasks that linger on the ground for 3 seconds, cycling through Burn, Freeze, 50% Slow, and 50% Weaken.'
+      desc: 'Uses Mana (15/sec, max 100). Passively fires the strongest potion available: Burn (40), Freeze (30), 50% Slow (20), or 50% Weaken (10).'
     },
     {
       id: 'campaign_w10',
@@ -581,6 +581,25 @@ window.BTW = window.BTW || {};
       fireRateRating: 5,
       baseSpeed: 3.95,
       desc: 'Fires a normal round that continues as a translucent ghost projectile when hitting an enemy (max 25 blocks). Click again to teleport to it.'
+    },
+    {
+      id: 'burst_striker',
+      name: 'Burst Striker',
+      weaponLabel: '3-Round Pulse Cannon',
+      weaponType: 'burst_cannon',
+      burstCount: 3,
+      burstInterval: 0.065,
+      cost: 1550,
+      hullColor: '#312e81',
+      trimColor: '#f59e0b',
+      turretColor: '#1e1b4b',
+      useCamo: false,
+      baseHp: 150,
+      baseDamage: 18,
+      baseFireRate: 2.0,
+      fireRateRating: 6,
+      baseSpeed: 4.1,
+      desc: 'Fires rapid 3-shot bursts in quick succession, then pauses ~0.5s before the next burst.'
     },
     // ==========================================
     // PREMIUM TANKS (Unlocked via 5 Fragments)
@@ -4637,7 +4656,7 @@ window.BTW = window.BTW || {};
       'titan_detonator', 'bulldozer', 'calliope', 'trapper',
       'tiger', 't34_85', 'siege_tank',
       'ai_patrol', 'ai_raider', 'ai_ricochet', 'ai_bruiser', 'ai_missile', 'ai_laser', 'ai_commando',
-      'campaign_w5', 'campaign_w10', 'campaign_w15', 'campaign_w20', 'campaign_w25', 'campaign_w30', 'campaign_w35', 'ninja', 'teleporter',
+      'campaign_w5', 'campaign_w10', 'campaign_w15', 'campaign_w20', 'campaign_w25', 'campaign_w30', 'campaign_w35', 'ninja', 'teleporter', 'burst_striker',
       'phantom_recon', 'crimson_vanguard', 'obsidian_colossus', 'apex_predator', 'tempest_striker'
     ],
     tankStats: {
@@ -5144,6 +5163,20 @@ window.BTW = window.BTW || {};
         damageReduction: 0.04,
         reflectionChance: 0.05,
         comments: 'Shot spawns a translucent ghost projectile on impact; second click teleports up to 25 blocks'
+      },
+      burst_striker: {
+        sheetName: 'Burst Striker',
+        health: 150,
+        damageMult: 0.7,
+        shotSpeedMult: 1.2,
+        fireRateMult: 1.0,
+        turnSpeedMult: 1.15,
+        speedMult: 1.08,
+        critChanceMult: 1.15,
+        critDamageMult: 1.5,
+        damageReduction: 0.04,
+        reflectionChance: 0.05,
+        comments: 'Fires 3-round rapid bursts with ~0.5s delay between bursts'
       }
     },
     partIds: [
