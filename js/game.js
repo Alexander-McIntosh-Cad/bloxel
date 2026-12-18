@@ -922,6 +922,15 @@ window.BTW = window.BTW || {};
       window.addEventListener('pointerdown', unlockAudio, { once: true });
       window.addEventListener('keydown', unlockAudio, { once: true });
 
+      window.addEventListener('wheel', (e) => {
+        if (this.state === 'playing' && this.sim && this.sim.isSpectator) {
+          e.preventDefault();
+          const cur = this.spectatorZoom || 1.4;
+          const factor = e.deltaY > 0 ? 1.12 : (1 / 1.12);
+          this.spectatorZoom = Math.max(0.7, Math.min(5.5, cur * factor));
+        }
+      }, { passive: false });
+
       window.addEventListener('keydown', (e) => {
         const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
         const isTextInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -936,7 +945,7 @@ window.BTW = window.BTW || {};
           if (e.code === 'KeyE') this.useSupply('shield');
           if (e.code === 'KeyR') this.useSupply('repair');
           if (e.code === 'KeyU' && !e.repeat && this.sim && this.sim.isTerritory) {
-            this.toggleTeamUpgradesModal();
+            // Team upgrade points removed
           }
           if (e.code === 'KeyX' && !e.repeat && this.sim && this.sim.player && this.sim.player.def && this.sim.player.def.hullStyle === 'siege_tank') {
             this.sim.toggleSiegeMode(this.sim.player);
@@ -1010,6 +1019,7 @@ window.BTW = window.BTW || {};
             sfxBtn.className = window.BTW.Audio.muted ? 'btn btn-red btn-sm' : 'btn btn-blue btn-sm';
           }
           this.applyShootingMode();
+          this.applySolidColorsMode();
           const feedback = document.getElementById('settings-feedback');
           if (feedback) feedback.style.display = 'none';
         }
@@ -1040,6 +1050,18 @@ window.BTW = window.BTW || {};
         });
       }
 
+      const btnSettingsSolidColors = document.getElementById('btn-settings-solid-colors');
+      if (btnSettingsSolidColors) {
+        btnSettingsSolidColors.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          if (this.saveData) {
+            this.saveData.solidColors = !this.saveData.solidColors;
+            this.save();
+          }
+          this.applySolidColorsMode();
+        });
+      }
+
       const closeSettings = () => {
         window.BTW.Audio.uiClick();
         const modal = document.getElementById('modal-settings');
@@ -1056,6 +1078,15 @@ window.BTW = window.BTW || {};
           if (window.BTW && window.BTW.DevSettings && typeof window.BTW.DevSettings.open === 'function') {
             window.BTW.DevSettings.open();
           }
+        });
+      }
+
+      const btnSettingsTerritorySpawns = document.getElementById('btn-settings-territory-spawns');
+      if (btnSettingsTerritorySpawns) {
+        btnSettingsTerritorySpawns.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          closeSettings();
+          this.openTerritorySetupModal();
         });
       }
 
@@ -1574,31 +1605,11 @@ window.BTW = window.BTW || {};
           if (e.target && e.target.closest('#territory-cycle-box')) return;
           window.BTW.Audio.uiClick();
           document.getElementById('modal-play-modes').classList.remove('active');
-          const tm = territoryModes[this.selectedTerritoryModeIdx];
-          if (tm && tm.id === 'coop') {
-            if (this.net && this.net.inParty) {
-              this.currentCoopMapId = 'territory_war';
-              if (this.net) {
-                this.net.selectedMapId = 'territory_war';
-                if (this.net.isHost) {
-                  this.net.selectedMode = 'coop';
-                  this.net.broadcastMyPartyUpdate();
-                }
-              }
-              this.showScreen('party');
-              this.renderPartyLobby();
-            } else {
-              this.selectedMpMode = 'coop';
-              this.currentCoopMapId = 'territory_war';
-              if (this.net) this.net.selectedMapId = 'territory_war';
-              this.showScreen('duel');
-              this.renderMpLobby();
-            }
-          } else {
-            this.startTerritoryWar(false);
-          }
+          this.openTerritorySetupModal();
         });
       }
+
+      this.initTerritorySetupModal();
 
 
 
@@ -2410,6 +2421,7 @@ window.BTW = window.BTW || {};
         this.setupVirtualStick('stick-right', 'nub-right', this.rightStick);
       }
       this.applyShootingMode();
+      this.applySolidColorsMode();
 
       // Pause & Result Modals
       document.getElementById('btn-resume').addEventListener('click', () => this.resumeGame());
@@ -2497,6 +2509,18 @@ window.BTW = window.BTW || {};
       if (btn) {
         btn.textContent = isJoystick ? 'SHOOTING: JOYSTICK' : 'SHOOTING: TAP';
         btn.className = isJoystick ? 'btn btn-gold btn-sm' : 'btn btn-blue btn-sm';
+      }
+    },
+
+    applySolidColorsMode() {
+      const enabled = !!(this.saveData && this.saveData.solidColors);
+      if (window.BTW && window.BTW.Renderer3D) {
+        window.BTW.Renderer3D.solidColors = enabled;
+      }
+      const btn = document.getElementById('btn-settings-solid-colors');
+      if (btn) {
+        btn.textContent = enabled ? 'SOLID COLORS: ON' : 'SOLID COLORS: OFF';
+        btn.className = enabled ? 'btn btn-green btn-sm' : 'btn btn-blue btn-sm';
       }
     },
 
@@ -3015,7 +3039,9 @@ window.BTW = window.BTW || {};
       const modeFilter = this.selectedMpMode === 'coop' ? 'coop' : 'duel';
       const lobbies = await this.net.fetchLobbies(modeFilter);
       if (!lobbies.length) {
-        listEl.innerHTML = `<div style="font-size:12px; color:#8fa6bf; padding:10px 4px; text-align:center;">No open ${modeFilter === 'coop' ? 'Co-Op' : 'Duel'} lobbies right now. Create a room to host!</div>`;
+        const codeRow = document.getElementById('code-join-row');
+        if (codeRow) codeRow.style.display = 'flex';
+        listEl.innerHTML = `<div style="font-size:12px; color:#8fa6bf; padding:10px 4px; text-align:center;">No open ${modeFilter === 'coop' ? 'Co-Op' : 'Duel'} lobbies right now. Enter a 4-letter code above or create a room!</div>`;
         return;
       }
       const modeLabel = (m) => {
@@ -3053,6 +3079,13 @@ window.BTW = window.BTW || {};
       if (grid) grid.style.display = view === 'cards' ? 'grid' : 'none';
       if (createSub) createSub.style.display = view === 'create' ? 'flex' : 'none';
       if (joinSub) joinSub.style.display = view === 'join' ? 'block' : 'none';
+      if (view === 'join') {
+        const codeRow = document.getElementById('code-join-row');
+        const isMobileOrNative = window.innerWidth <= 920 || window.innerHeight <= 540 || (this.net && !this.net.getLobbyApiBase());
+        if (codeRow && isMobileOrNative) {
+          codeRow.style.display = 'flex';
+        }
+      }
     },
 
     resetDuelUI() {
@@ -4931,8 +4964,9 @@ window.BTW = window.BTW || {};
 
     renderTeamUpgradesModal(fullRebuild = true) {
       if (!this.sim || !this.sim.teamPoints) return;
-      const pts = Math.floor(this.sim.teamPoints.player || 0);
-      const rate = ((this.sim.teamPointsRate && this.sim.teamPointsRate.player) || 0).toFixed(1);
+      const myTeamKey = (this.sim.territorySide === 'red') ? 'enemy' : 'player';
+      const pts = Math.floor(this.sim.teamPoints[myTeamKey] || 0);
+      const rate = ((this.sim.teamPointsRate && this.sim.teamPointsRate[myTeamKey]) || 0).toFixed(1);
 
       const elPts = document.getElementById('tu-points-display');
       if (elPts) elPts.textContent = `⭐ ${pts}`;
@@ -4940,21 +4974,74 @@ window.BTW = window.BTW || {};
       if (elRate) elRate.textContent = `(+${rate}/s)`;
 
       const elHeld = document.getElementById('tu-held-display');
-      if (elHeld && this.sim.strongpoints) {
-        let held = 0;
-        for (const sp of this.sim.strongpoints) {
-          if (sp.owner === 'player' || sp.owner === 'allied') held++;
+      if (elHeld) {
+        if (this.sim.territoryHexes && this.sim.territoryHexes.length > 0) {
+          const held = myTeamKey === 'enemy' ? (this.sim.redHexCount || 0) : (this.sim.blueHexCount || 0);
+          elHeld.textContent = `${held} / ${this.sim.totalHexCount || this.sim.territoryHexes.length} HEXES`;
+        } else if (this.sim.strongpoints) {
+          let held = 0;
+          for (const sp of this.sim.strongpoints) {
+            if (myTeamKey === 'enemy' ? sp.owner === 'enemy' : (sp.owner === 'player' || sp.owner === 'allied')) held++;
+          }
+          elHeld.textContent = `${held} / ${this.sim.strongpoints.length}`;
         }
-        elHeld.textContent = `${held} / ${this.sim.strongpoints.length}`;
       }
 
       const grid = document.getElementById('team-upgrades-grid');
       if (!grid) return;
 
+      const facSec = document.getElementById('tu-factories-section');
+      if (facSec && this.sim.territoryHexes) {
+        const ownedFactories = this.sim.territoryHexes.filter((h) => h.isIndustrial && h.owner === myTeamKey);
+        const crRate = ((this.sim.spawnCreditRate && this.sim.spawnCreditRate[myTeamKey]) || 0).toFixed(2);
+        const curCredits = Math.floor((this.sim.spawnCredits && this.sim.spawnCredits[myTeamKey]) || 0);
+        if (ownedFactories.length === 0) {
+          facSec.innerHTML = `<div style="background:rgba(127,29,29,0.35); border:1px solid #ef4444; border-radius:6px; padding:8px 12px; font-size:12px; color:#fca5a5;">🏭 NO INDUSTRIAL HEXES OWNED — Capture a Factory Hex to spawn tanks!</div>`;
+        } else {
+          let rowsHtml = ownedFactories.map((h) => {
+            const lvl = h.factoryLevel || 1;
+            const isMax = lvl >= 3;
+            const upCost = lvl === 1 ? 45 : 90;
+            const canBuy = !isMax && pts >= upCost;
+            const mult = (1 + 0.6 * (lvl - 1)).toFixed(1);
+            return `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(15,23,42,0.85); border:1px solid rgba(251,191,36,0.35); border-radius:5px; padding:6px 10px;">
+                <div style="min-width:0;">
+                  <div style="font-size:11.5px; font-weight:800; color:#fef3c7;">🏭 ${h.name || 'Industrial Hex'} <span style="color:#fbbf24;">LV.${lvl}/3</span></div>
+                  <div style="font-size:10px; color:#94a3b8;">Spawn Output: ${mult}× (${mult} cr/s)</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-tu-factory ${canBuy ? 'btn-blue' : 'btn-disabled'}" data-fac-id="${h.id}" ${canBuy ? '' : 'disabled'}>
+                  ${isMax ? 'MAX LV.3' : `UPGRADE ⭐${upCost}`}
+                </button>
+              </div>
+            `;
+          }).join('');
+          facSec.innerHTML = `
+            <div style="font-size:11px; font-weight:800; color:#fbbf24; margin-bottom:6px; letter-spacing:0.6px;">
+              🏭 INDUSTRIAL FACTORIES (${ownedFactories.length} OWNED • SPAWN CREDITS: ${curCredits} • +${crRate}/s)
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:6px; max-height:132px; overflow-y:auto;">
+              ${rowsHtml}
+            </div>
+          `;
+          facSec.querySelectorAll('.btn-tu-factory').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const fid = btn.getAttribute('data-fac-id');
+              if (this.sim.upgradeIndustrialHex(myTeamKey, fid)) {
+                if (window.BTW.Audio && window.BTW.Audio.upgradePart) window.BTW.Audio.upgradePart();
+                this.renderTeamUpgradesModal(true);
+                this.updateHUD();
+              }
+            });
+          });
+        }
+      }
+
       const doctrines = window.BTW.Data.TEAM_UPGRADES;
       if (!doctrines) return;
 
-      const playerUpgrades = (this.sim.teamUpgrades && this.sim.teamUpgrades.player) || {};
+      const playerUpgrades = (this.sim.teamUpgrades && this.sim.teamUpgrades[myTeamKey]) || {};
 
       if (fullRebuild || !grid.children.length) {
         grid.innerHTML = '';
@@ -5010,7 +5097,7 @@ window.BTW = window.BTW || {};
             buyBtn.addEventListener('click', (e) => {
               e.stopPropagation();
               const upKey = buyBtn.getAttribute('data-upgrade');
-              if (this.sim.buyTeamUpgrade('player', upKey)) {
+              if (this.sim.buyTeamUpgrade(myTeamKey, upKey)) {
                 if (window.BTW.Audio && window.BTW.Audio.upgradePart) {
                   window.BTW.Audio.upgradePart();
                 } else if (window.BTW.Audio && window.BTW.Audio.uiClick) {
@@ -5541,18 +5628,309 @@ window.BTW = window.BTW || {};
       this.updateHUD();
     },
 
-    startTerritoryWar(isCoop = false) {
+    getDefaultTerritoryUnitCounts() {
+      return {
+        t34: 5,
+        sniper: 5,
+        tiger_assault: 3,
+        titan_heavy: 2,
+        bunker_builder: 3,
+        wall_builder: 2,
+        heal: 2,
+        speed: 1,
+        net: 1
+      };
+    },
+
+    getDefaultTerritorySetup() {
+      const savedCounts = (this.saveData && this.saveData.territoryUnitCounts) || {};
+      return {
+        side: 'blue',
+        spawnRate: 1.0,
+        mapScale: 1.0,
+        coreHp: 8000,
+        outposts: 'balanced',
+        builders: 'normal',
+        breakthroughWaves: true,
+        unitCounts: { ...this.getDefaultTerritoryUnitCounts(), ...savedCounts }
+      };
+    },
+
+    initTerritorySetupModal() {
+      if (!this.territorySetupConfig) {
+        this.territorySetupConfig = this.getDefaultTerritorySetup();
+      }
+      if (!this.territorySetupConfig.unitCounts) {
+        this.territorySetupConfig.unitCounts = this.getDefaultTerritoryUnitCounts();
+      }
+      const modal = document.getElementById('modal-territory-setup');
+      if (!modal) return;
+
+      const unitCatalog = [
+        { key: 't34', name: 'T-34-85 Vanguard', tier: 'MEDIUM • 190 HP' },
+        { key: 'sniper', name: 'Sniper Tank', tier: 'RAIL • 135 HP' },
+        { key: 'tiger_assault', name: 'Tiger I Assault', tier: 'HEAVY • 240 HP' },
+        { key: 'titan_heavy', name: 'Titan Heavy', tier: 'ELITE • 260 HP' },
+        { key: 'bunker_builder', name: 'Bunker Engineer', tier: 'BUILD • 175 HP' },
+        { key: 'wall_builder', name: 'Wall Engineer', tier: 'BUILD • 190 HP' },
+        { key: 'heal', name: 'Field Medic', tier: 'HEAL • 140 HP' },
+        { key: 'speed', name: 'Overdrive Booster', tier: 'BUFF • 130 HP' },
+        { key: 'net', name: 'Net Enforcer', tier: 'SNARE • 150 HP' }
+      ];
+
+      const renderUnitCounts = () => {
+        const grid = document.getElementById('tw-unit-counts-grid');
+        if (!grid) return;
+        const counts = this.territorySetupConfig.unitCounts || this.getDefaultTerritoryUnitCounts();
+        grid.innerHTML = '';
+        for (const u of unitCatalog) {
+          const val = Math.max(0, Math.min(12, Number(counts[u.key] ?? 0)));
+          const row = document.createElement('div');
+          row.className = 'tw-unit-row';
+          row.innerHTML = `
+            <div class="tw-unit-meta">
+              <div class="tw-unit-name">${u.name}</div>
+              <div class="tw-unit-tier">${u.tier}</div>
+            </div>
+            <div class="tw-unit-stepper">
+              <button type="button" class="tw-step-btn" data-tw-unit="${u.key}" data-delta="-1">-</button>
+              <span class="tw-step-val">${val}</span>
+              <button type="button" class="tw-step-btn" data-tw-unit="${u.key}" data-delta="1">+</button>
+            </div>
+          `;
+          row.querySelectorAll('.tw-step-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const key = btn.dataset.twUnit;
+              const delta = parseInt(btn.dataset.delta, 10) || 0;
+              const cur = Math.max(0, Math.min(12, Number(this.territorySetupConfig.unitCounts[key] ?? 0)));
+              const next = Math.max(0, Math.min(12, cur + delta));
+              this.territorySetupConfig.unitCounts[key] = next;
+              if (this.saveData) {
+                this.saveData.territoryUnitCounts = { ...this.territorySetupConfig.unitCounts };
+                this.save();
+              }
+              window.BTW.Audio.uiClick();
+              renderUnitCounts();
+            });
+          });
+          grid.appendChild(row);
+        }
+      };
+
+      const syncUI = () => {
+        const cfg = this.territorySetupConfig;
+        modal.querySelectorAll('[data-tw-side]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.twSide === cfg.side);
+        });
+        const slider = document.getElementById('tw-spawn-rate-slider');
+        if (slider) slider.value = String(cfg.spawnRate);
+        const rateVal = document.getElementById('tw-spawn-rate-val');
+        if (rateVal) {
+          const intervalSec = (14.0 / Math.max(0.25, cfg.spawnRate)).toFixed(1);
+          rateVal.textContent = `${Number(cfg.spawnRate).toFixed(2)}× (${intervalSec}s)`;
+        }
+        modal.querySelectorAll('#tw-spawn-rate-presets [data-rate]').forEach((btn) => {
+          btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.rate) - cfg.spawnRate) < 0.01);
+        });
+        const coreVal = document.getElementById('tw-core-hp-val');
+        if (coreVal) coreVal.textContent = `${Number(cfg.coreHp).toLocaleString()} HP`;
+        modal.querySelectorAll('#tw-core-hp-presets [data-hp]').forEach((btn) => {
+          btn.classList.toggle('active', parseInt(btn.dataset.hp, 10) === cfg.coreHp);
+        });
+        const mapScale = Math.max(0.5, Math.min(1.5, Number(cfg.mapScale) || 1.0));
+        const mapSlider = document.getElementById('tw-map-scale-slider');
+        if (mapSlider) mapSlider.value = String(mapScale);
+        const mapVal = document.getElementById('tw-map-scale-val');
+        if (mapVal) {
+          mapVal.textContent = `${mapScale.toFixed(2)}× (${Math.round(250 * mapScale)}×${Math.round(120 * mapScale)})`;
+        }
+        modal.querySelectorAll('#tw-map-scale-presets [data-scale]').forEach((btn) => {
+          btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.scale) - mapScale) < 0.01);
+        });
+        modal.querySelectorAll('#tw-outpost-presets [data-outposts]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.outposts === cfg.outposts);
+        });
+        modal.querySelectorAll('#tw-builder-presets [data-builders]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.builders === cfg.builders);
+        });
+        const btBtn = document.getElementById('tw-breakthrough-toggle');
+        if (btBtn) {
+          btBtn.classList.toggle('active', !!cfg.breakthroughWaves);
+          btBtn.textContent = cfg.breakthroughWaves ? 'BREAKTHROUGH: ON' : 'BREAKTHROUGH: OFF';
+        }
+        renderUnitCounts();
+      };
+
+      const resetCountsBtn = document.getElementById('tw-reset-unit-counts');
+      if (resetCountsBtn) {
+        resetCountsBtn.addEventListener('click', () => {
+          this.territorySetupConfig.unitCounts = this.getDefaultTerritoryUnitCounts();
+          if (this.saveData) {
+            this.saveData.territoryUnitCounts = { ...this.territorySetupConfig.unitCounts };
+            this.save();
+          }
+          window.BTW.Audio.uiClick();
+          renderUnitCounts();
+        });
+      }
+
+      this._syncTerritorySetupUI = syncUI;
+
+      modal.querySelectorAll('[data-tw-side]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.territorySetupConfig.side = btn.dataset.twSide || 'blue';
+          window.BTW.Audio.uiClick();
+          syncUI();
+        });
+      });
+
+      const slider = document.getElementById('tw-spawn-rate-slider');
+      if (slider) {
+        slider.addEventListener('input', () => {
+          this.territorySetupConfig.spawnRate = Math.max(0.5, Math.min(3.0, parseFloat(slider.value) || 1.0));
+          syncUI();
+        });
+      }
+
+      modal.querySelectorAll('#tw-spawn-rate-presets [data-rate]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.territorySetupConfig.spawnRate = parseFloat(btn.dataset.rate) || 1.0;
+          window.BTW.Audio.uiClick();
+          syncUI();
+        });
+      });
+
+      modal.querySelectorAll('#tw-core-hp-presets [data-hp]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.territorySetupConfig.coreHp = parseInt(btn.dataset.hp, 10) || 8000;
+          window.BTW.Audio.uiClick();
+          syncUI();
+        });
+      });
+
+      const mapScaleSlider = document.getElementById('tw-map-scale-slider');
+      if (mapScaleSlider) {
+        mapScaleSlider.addEventListener('input', () => {
+          this.territorySetupConfig.mapScale = Math.max(0.5, Math.min(1.5, parseFloat(mapScaleSlider.value) || 1.0));
+          syncUI();
+        });
+      }
+
+      modal.querySelectorAll('#tw-map-scale-presets [data-scale]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.territorySetupConfig.mapScale = parseFloat(btn.dataset.scale) || 1.0;
+          window.BTW.Audio.uiClick();
+          syncUI();
+        });
+      });
+
+      modal.querySelectorAll('#tw-outpost-presets [data-outposts]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.territorySetupConfig.outposts = btn.dataset.outposts || 'balanced';
+          window.BTW.Audio.uiClick();
+          syncUI();
+        });
+      });
+
+      modal.querySelectorAll('#tw-builder-presets [data-builders]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.territorySetupConfig.builders = btn.dataset.builders || 'normal';
+          window.BTW.Audio.uiClick();
+          syncUI();
+        });
+      });
+
+      const btBtn = document.getElementById('tw-breakthrough-toggle');
+      if (btBtn) {
+        btBtn.addEventListener('click', () => {
+          this.territorySetupConfig.breakthroughWaves = !this.territorySetupConfig.breakthroughWaves;
+          window.BTW.Audio.uiClick();
+          syncUI();
+        });
+      }
+
+      const btnBack = document.getElementById('btn-territory-setup-back');
+      if (btnBack) {
+        btnBack.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          modal.classList.remove('active');
+          const pm = document.getElementById('modal-play-modes');
+          if (pm) pm.classList.add('active');
+        });
+      }
+
+      const btnCoop = document.getElementById('btn-territory-setup-coop');
+      if (btnCoop) {
+        btnCoop.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          modal.classList.remove('active');
+          if (this.net && this.net.inParty) {
+            this.currentCoopMapId = 'territory_war';
+            this.net.selectedMapId = 'territory_war';
+            if (this.net.isHost) {
+              this.net.selectedMode = 'coop';
+              this.net.broadcastMyPartyUpdate();
+            }
+            this.showScreen('party');
+            this.renderPartyLobby();
+          } else {
+            this.selectedMpMode = 'coop';
+            this.currentCoopMapId = 'territory_war';
+            if (this.net) this.net.selectedMapId = 'territory_war';
+            this.showScreen('duel');
+            this.renderMpLobby();
+          }
+        });
+      }
+
+      const btnDeploy = document.getElementById('btn-territory-setup-deploy');
+      if (btnDeploy) {
+        btnDeploy.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          modal.classList.remove('active');
+          this.startTerritoryWar(false, this.territorySetupConfig);
+        });
+      }
+
+      syncUI();
+    },
+
+    openTerritorySetupModal() {
+      if (!this.territorySetupConfig) {
+        this.territorySetupConfig = this.getDefaultTerritorySetup();
+      }
+      if (typeof this._syncTerritorySetupUI === 'function') {
+        this._syncTerritorySetupUI();
+      }
+      const modal = document.getElementById('modal-territory-setup');
+      if (modal) modal.classList.add('active');
+    },
+
+    startTerritoryWar(isCoop = false, setupConfig = null) {
       this.currentLevel = null;
       this.currentCoopMapId = 'territory_war';
-      const def = (window.BTW.Data && window.BTW.Data.TERRITORY_WAR_MAP_DEF)
-        || (window.BTW.Data && window.BTW.Data.MP_MAPS && window.BTW.Data.MP_MAPS.find((m) => m.id === 'territory_war'));
-      const mapGrid = (def && def.map) || (window.BTW.Data && window.BTW.Data.buildTerritoryWarMap && window.BTW.Data.buildTerritoryWarMap());
+      const cfg = setupConfig || this.territorySetupConfig || this.getDefaultTerritorySetup();
+      this.territorySetupConfig = { ...cfg };
+      const mapScale = Math.max(0.5, Math.min(1.5, Number(cfg.mapScale) || 1.0));
+      const def = (window.BTW.Data && typeof window.BTW.Data.buildTerritoryWarMapDef === 'function')
+        ? window.BTW.Data.buildTerritoryWarMapDef(mapScale)
+        : ((window.BTW.Data && window.BTW.Data.TERRITORY_WAR_MAP_DEF)
+          || (window.BTW.Data && window.BTW.Data.MP_MAPS && window.BTW.Data.MP_MAPS.find((m) => m.id === 'territory_war')));
+      const mapGrid = (def && def.map) || (window.BTW.Data && window.BTW.Data.buildTerritoryWarMap && window.BTW.Data.buildTerritoryWarMap(mapScale));
       if (isCoop && this.net && !this.net.inParty) {
         this.net.isHost = true;
       }
+      this.sim.territorySetupConfig = { ...cfg };
       this.sim.loadMap(mapGrid, 'city', true, false, !!isCoop, def);
-      this.camX = this.sim.player.x;
-      this.camZ = this.sim.player.z;
+      if (this.sim.isSpectator) {
+        this.camX = (this.sim.cols || 250) * 0.5;
+        this.camZ = (this.sim.rows || 120) * 0.5;
+        this.spectatorZoom = 1.4;
+      } else {
+        this.camX = this.sim.player.x;
+        this.camZ = this.sim.player.z;
+        this.spectatorZoom = 1.0;
+      }
       this.showScreen('playing');
       window.BTW.Audio.startMusic();
       this.updateHUD();
@@ -5625,46 +6003,69 @@ window.BTW = window.BTW || {};
       if (!p) return;
 
       if (this.sim.isTerritory) {
-        if (this.sim.enemyCore && this.sim.enemyCore.hp <= 0) {
+        const enemyDown = this.sim.enemyCore && this.sim.enemyCore.hp <= 0;
+        const alliedDown = this.sim.alliedCore && this.sim.alliedCore.hp <= 0;
+        if (enemyDown || alliedDown) {
           window.BTW.Audio.stopMusic();
-          window.BTW.Audio.victory();
           this.state = 'result';
           this.mouseDown = false;
-          const citadelBonus = 500;
-          this.addCoins(citadelBonus);
-          const strongholdsHeld = (this.sim.strongpoints || []).filter((s) => s.owner === 'player' || s.owner === 'allied').length;
-          const summaryLines = [
-            'FRONTLINE VICTORY!',
-            'Enemy Citadel Core successfully destroyed!',
-            `Strongpoints Controlled: ${strongholdsHeld}/3`,
-            `Hostiles Crushed: ${this.sim.kills}`,
-            `Conquest Bounty: +${citadelBonus} Coins`
-          ];
-          if (this.sim.isCoop) {
-            this.recordCoopRun('territory_war', Math.max(1, this.sim.wave || 1), this.sim.kills, this.sim.coinsEarned + citadelBonus);
+          const blueHeld = (this.sim.territoryHexes && this.sim.territoryHexes.length > 0)
+            ? (this.sim.blueHexCount || 0)
+            : (this.sim.strongpoints || []).filter((s) => s.owner === 'player' || s.owner === 'allied').length;
+          const redHeld = (this.sim.territoryHexes && this.sim.territoryHexes.length > 0)
+            ? (this.sim.redHexCount || 0)
+            : (this.sim.strongpoints || []).filter((s) => s.owner === 'enemy').length;
+          const totalZones = (this.sim.territoryHexes && this.sim.territoryHexes.length > 0)
+            ? (this.sim.totalHexCount || this.sim.territoryHexes.length)
+            : (this.sim.strongpoints || []).length;
+          const zoneLabel = (this.sim.territoryHexes && this.sim.territoryHexes.length > 0) ? 'Hexes' : 'Strongpoints';
+          if (this.sim.isSpectator) {
+            window.BTW.Audio.victory();
+            const winnerLabel = enemyDown ? 'BLUE ALLIANCE VICTORY!' : 'RED EMPIRE VICTORY!';
+            const summaryLines = [
+              winnerLabel,
+              enemyDown ? 'Red Empire Citadel Core destroyed!' : 'Blue Alliance Citadel Core destroyed!',
+              `${zoneLabel} — Blue: ${blueHeld} | Red: ${redHeld}`,
+              `Wave Count: ${this.sim.territoryWaveCount || 0}`
+            ];
+            this.showResultModal(true, 3, summaryLines);
+            return;
           }
-          this.showResultModal(true, 3, summaryLines);
-          return;
-        }
-
-        if (this.sim.alliedCore && this.sim.alliedCore.hp <= 0) {
-          window.BTW.Audio.stopMusic();
-          window.BTW.Audio.defeat();
-          this.state = 'result';
-          this.mouseDown = false;
-          const strongholdsHeld = (this.sim.strongpoints || []).filter((s) => s.owner === 'player' || s.owner === 'allied').length;
-          const summaryLines = [
-            'FRONTLINE DEFEAT!',
-            'Allied Citadel Core was annihilated!',
-            `Strongpoints Controlled: ${strongholdsHeld}/3`,
-            `Hostiles Neutralized: ${this.sim.kills}`,
-            `Salvaged Coins: +${this.sim.coinsEarned}`
-          ];
-          if (this.sim.isCoop) {
-            this.recordCoopRun('territory_war', Math.max(1, this.sim.wave || 1), this.sim.kills, this.sim.coinsEarned);
+          const isRedSide = this.sim.territorySide === 'red';
+          const playerWon = isRedSide ? alliedDown : enemyDown;
+          if (playerWon) {
+            window.BTW.Audio.victory();
+            const citadelBonus = 500;
+            this.addCoins(citadelBonus);
+            const strongholdsHeld = isRedSide ? redHeld : blueHeld;
+            const summaryLines = [
+              isRedSide ? 'RED EMPIRE VICTORY!' : 'FRONTLINE VICTORY!',
+              isRedSide ? 'Allied Citadel Core successfully destroyed!' : 'Enemy Citadel Core successfully destroyed!',
+              `${zoneLabel} Controlled: ${strongholdsHeld}/${totalZones}`,
+              `Hostiles Crushed: ${this.sim.kills}`,
+              `Conquest Bounty: +${citadelBonus} Coins`
+            ];
+            if (this.sim.isCoop) {
+              this.recordCoopRun('territory_war', Math.max(1, this.sim.wave || 1), this.sim.kills, this.sim.coinsEarned + citadelBonus);
+            }
+            this.showResultModal(true, 3, summaryLines);
+            return;
+          } else {
+            window.BTW.Audio.defeat();
+            const strongholdsHeld = isRedSide ? redHeld : blueHeld;
+            const summaryLines = [
+              'FRONTLINE DEFEAT!',
+              isRedSide ? 'Red Empire Citadel Core was annihilated!' : 'Allied Citadel Core was annihilated!',
+              `${zoneLabel} Controlled: ${strongholdsHeld}/${totalZones}`,
+              `Hostiles Neutralized: ${this.sim.kills}`,
+              `Salvaged Coins: +${this.sim.coinsEarned}`
+            ];
+            if (this.sim.isCoop) {
+              this.recordCoopRun('territory_war', Math.max(1, this.sim.wave || 1), this.sim.kills, this.sim.coinsEarned);
+            }
+            this.showResultModal(false, 0, summaryLines);
+            return;
           }
-          this.showResultModal(false, 0, summaryLines);
-          return;
         }
       }
 
@@ -6272,8 +6673,16 @@ window.BTW = window.BTW || {};
       if (this.sim.isTerritory) {
         if (hudEl) hudEl.classList.remove('coop-mode');
         if (allyWrap) allyWrap.style.display = 'none';
-        if (ml) ml.textContent = 'FRONTLINE BASTION • TERRITORY WAR';
-        if (elEnemies) elEnemies.textContent = `ALLIES: ${(this.sim.allies || []).length} | HOSTILES: ${this.sim.enemies.length}`;
+        if (this.sim.isSpectator) {
+          if (ml) ml.textContent = 'SPECTATOR • WASD PAN • SCROLL / - + ZOOM • SPACE CENTER';
+          if (elEnemies) elEnemies.textContent = `BLUE: ${(this.sim.allies || []).length} | RED: ${this.sim.enemies.length}`;
+        } else if (this.sim.territorySide === 'red') {
+          if (ml) ml.textContent = 'RED EMPIRE • TERRITORY WAR';
+          if (elEnemies) elEnemies.textContent = `RED ALLIES: ${this.sim.enemies.length} | BLUE HOSTILES: ${(this.sim.allies || []).length}`;
+        } else {
+          if (ml) ml.textContent = 'FRONTLINE BASTION • TERRITORY WAR';
+          if (elEnemies) elEnemies.textContent = `ALLIES: ${(this.sim.allies || []).length} | HOSTILES: ${this.sim.enemies.length}`;
+        }
       } else if (this.sim.isCoop) {
         if (hudEl) hudEl.classList.add('coop-mode');
         if (ml) ml.textContent = `CO-OP SURVIVAL - WAVE ${Math.max(1, this.sim.wave - 1)}`;
@@ -6337,7 +6746,7 @@ window.BTW = window.BTW || {};
 
       const tokensBadge = document.getElementById('hud-tokens-badge');
       if (tokensBadge) {
-        if (this.sim && this.sim.isTerritory) {
+        if (this.sim && this.sim.isTerritory && !this.sim.isSpectator) {
           const tCount = (this.sim.spawnTokens || (this.sim.player && this.sim.player.spawnTokens)) || 0;
           tokensBadge.style.display = 'inline-flex';
           const readyBots = Math.floor(tCount / 5);
@@ -6349,22 +6758,10 @@ window.BTW = window.BTW || {};
         }
       }
 
-      // Team Command Points & Doctrines HUD Badge / Arrow Button (Only in Territory War)
+      // Team Command Points badge removed
       const teamBadge = document.getElementById('hud-team-points-badge');
       if (teamBadge) {
-        if (this.sim && this.sim.isTerritory) {
-          teamBadge.style.display = 'inline-flex';
-          const elPoints = document.getElementById('hud-team-points');
-          const pts = Math.floor((this.sim.teamPoints && this.sim.teamPoints.player) || 0);
-          if (elPoints) {
-            elPoints.textContent = `${pts}`;
-          }
-          if (this.isTeamUpgradesOpen()) {
-            this.renderTeamUpgradesModal(false);
-          }
-        } else {
-          teamBadge.style.display = 'none';
-        }
+        teamBadge.style.display = 'none';
       }
 
       // Territory War Frontline HUD
@@ -6413,7 +6810,23 @@ window.BTW = window.BTW || {};
           if (elEnemyHp) elEnemyHp.textContent = `${enemyHp}`;
           if (elEnemyFill) elEnemyFill.style.width = `${enemyPct}%`;
 
-          // Fortresses territory control balance
+          // Hex Grid or Fortresses territory control balance
+          if (this.sim.territoryHexes && this.sim.territoryHexes.length > 0) {
+            const bHex = this.sim.blueHexCount || 0;
+            const nHex = this.sim.neutralHexCount || 0;
+            const rHex = this.sim.redHexCount || 0;
+            const setHexPill = (elId, cls, txt) => {
+              const bEl = document.getElementById(elId);
+              if (!bEl) return;
+              bEl.classList.remove('allied', 'enemy', 'neutral');
+              bEl.classList.add(cls);
+              const span = bEl.querySelector('span');
+              if (span) span.textContent = txt;
+            };
+            setHexPill('tp-alpha', 'allied', `⬡ BLUE: ${bHex}`);
+            setHexPill('tp-bastion', 'neutral', `⬡ NEUTRAL: ${nHex}`);
+            setHexPill('tp-omega', 'enemy', `⬡ RED: ${rHex}`);
+          } else {
           let alliedForts = 0;
           let enemyForts = 0;
           let neutralForts = 0;
@@ -6450,6 +6863,7 @@ window.BTW = window.BTW || {};
           updateBeacon('tp-alpha', spAlpha, 'Tiger Redoubt');
           updateBeacon('tp-bastion', spBastion, 'Central Citadel');
           updateBeacon('tp-omega', spOmega, 'Falcon Gate');
+          }
 
           // Wave Timer
           const elWaveTimer = document.getElementById('hud-territory-wave-timer') || document.getElementById('hud-territory-timer');
@@ -6598,6 +7012,21 @@ window.BTW = window.BTW || {};
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1;
           ctx.strokeRect(ox + sim.enemyCore.x * scale - 4, oy + sim.enemyCore.z * scale - 4, 8, 8);
+        }
+        // Hex Grid
+        if (sim.territoryHexes && sim.territoryHexes.length > 0) {
+          const hexW = Math.max(2, (sim.territoryHexRadius || 5.5) * 1.15 * scale);
+          for (const h of sim.territoryHexes) {
+            ctx.fillStyle = h.owner === 'player' ? 'rgba(34, 153, 238, 0.55)' : (h.owner === 'enemy' ? 'rgba(238, 51, 68, 0.55)' : 'rgba(71, 85, 105, 0.35)');
+            ctx.fillRect(ox + h.x * scale - hexW * 0.5, oy + h.z * scale - hexW * 0.5, hexW, hexW);
+            if (h.isIndustrial) {
+              ctx.strokeStyle = '#fbbf24';
+              ctx.lineWidth = 1.4;
+              ctx.strokeRect(ox + h.x * scale - hexW * 0.55, oy + h.z * scale - hexW * 0.55, hexW * 1.1, hexW * 1.1);
+              ctx.fillStyle = '#fef3c7';
+              ctx.fillRect(ox + h.x * scale - 1.5, oy + h.z * scale - 1.5, 3, 3);
+            }
+          }
         }
         // Strongpoints
         if (sim.strongpoints) {
@@ -6846,10 +7275,42 @@ window.BTW = window.BTW || {};
       const menuTurret = (this.state === 'menu') ? this.menuTurretAngle : null;
       const eqParts = previewStats.parts || this.getTankParts(def ? def.id : 'rookie');
       const repairCore = !!(previewStats.aiVariantMeta && previewStats.aiVariantMeta.repairCore);
-      glPushTankOnPedestal(R, def, this.hangarAngle, menuTurret, showPedestal ? 0.18 : 0, eqParts, repairCore);
+      const fixedBodyAngle = (this.state === 'hangar') ? 0.55 : null;
+      glPushTankOnPedestal(R, def, this.hangarAngle, menuTurret, showPedestal ? 0.18 : 0, eqParts, repairCore, fixedBodyAngle);
     },
 
     updateBattleCamera(dt) {
+      if (this.sim && this.sim.isSpectator) {
+        const k = this.keys || {};
+        let z = this.spectatorZoom || 1.4;
+        if (k['Minus'] || k['NumpadSubtract']) z *= (1 + 1.4 * dt);
+        if (k['Equal'] || k['NumpadAdd']) z /= (1 + 1.4 * dt);
+        this.spectatorZoom = Math.max(0.7, Math.min(5.5, z));
+
+        let mx = 0;
+        let mz = 0;
+        if (k['KeyW'] || k['ArrowUp']) mz -= 1;
+        if (k['KeyS'] || k['ArrowDown']) mz += 1;
+        if (k['KeyA'] || k['ArrowLeft']) mx -= 1;
+        if (k['KeyD'] || k['ArrowRight']) mx += 1;
+        if (k['Space']) {
+          this.camX = (this.sim.cols || 250) * 0.5;
+          this.camZ = (this.sim.rows || 120) * 0.5;
+          return;
+        }
+        if (mx !== 0 || mz !== 0) {
+          const len = Math.hypot(mx, mz) || 1;
+          const fast = (k['ShiftLeft'] || k['ShiftRight']) ? 2.2 : 1.0;
+          const camSpd = 28.0 * fast * Math.max(1.0, this.spectatorZoom * 0.75) * dt;
+          this.camX += (mx / len) * camSpd;
+          this.camZ += (mz / len) * camSpd;
+        }
+        const maxC = Math.max(10, (this.sim.cols || 250) - 6);
+        const maxR = Math.max(10, (this.sim.rows || 120) - 6);
+        this.camX = Math.max(6, Math.min(maxC, this.camX));
+        this.camZ = Math.max(6, Math.min(maxR, this.camZ));
+        return;
+      }
       const p = this.sim.player;
       if (!p) return;
       // Subtle mouse look-ahead
@@ -6873,7 +7334,8 @@ window.BTW = window.BTW || {};
       const sx = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake * 0.75 : 0;
       const sz = sim.shake > 0 ? (Math.random() - 0.5) * sim.shake * 0.75 : 0;
 
-      const eye = [this.camX + sx, 11.8, this.camZ + 7.6 + sz];
+      const zScale = sim.isSpectator ? (this.spectatorZoom || 1.4) : 1.0;
+      const eye = [this.camX + sx, 11.8 * zScale, this.camZ + 7.6 * zScale + sz];
       const target = [this.camX + sx, 0.2, this.camZ + 0.35 + sz];
       R.beginFrame(eye, target, 46, sim.biome, sim.dynLight);
 
@@ -6914,10 +7376,60 @@ window.BTW = window.BTW || {};
       }
 
       // Visible bounds culling around camera for blazing 60fps
-      const minC = Math.max(0, Math.floor(this.camX - 16));
-      const maxC = Math.min(sim.cols - 1, Math.ceil(this.camX + 16));
-      const minR = Math.max(0, Math.floor(this.camZ - 12));
-      const maxR = Math.min(sim.rows - 1, Math.ceil(this.camZ + 11));
+      const padC = Math.ceil(16 * zScale) + 2;
+      const padRTop = Math.ceil(12 * zScale) + 2;
+      const padRBot = Math.ceil(11 * zScale) + 2;
+      const minC = Math.max(0, Math.floor(this.camX - padC));
+      const maxC = Math.min(sim.cols - 1, Math.ceil(this.camX + padC));
+      const minR = Math.max(0, Math.floor(this.camZ - padRTop));
+      const maxR = Math.min(sim.rows - 1, Math.ceil(this.camZ + padRBot));
+
+      // Compute active 3D Fog of War tile visibility set (lightweight ray-stamp)
+      if (sim.fogOfWar && sim.player && !sim.player.dead) {
+        if (!this._fogActiveSet) this._fogActiveSet = new Set();
+        const nowMs = performance.now();
+        if (!this._lastFogExploreMs || (nowMs - this._lastFogExploreMs) >= 85) {
+          this._lastFogExploreMs = nowMs;
+          this._fogActiveSet.clear();
+          const viewersUpd = [sim.player];
+          if (sim.allies) {
+            for (const a of sim.allies) if (a && !a.dead) viewersUpd.push(a);
+          }
+          if (sim.remotePlayers) {
+            for (const rp of sim.remotePlayers.values()) {
+              if (rp && !rp.dead && !rp.downed && rp.isTeammate) viewersUpd.push(rp);
+            }
+          }
+          if (sim.teammate && !sim.teammate.dead) viewersUpd.push(sim.teammate);
+
+          const halfConeUpd = Math.PI / 5.2;
+          const coneRangeUpd = 13.5;
+          const stampRay = (vx, vz, ang, maxD) => {
+            const hit = this.castFogRay(vx, vz, ang, maxD);
+            const dist = Math.hypot(hit.x - vx, hit.z - vz);
+            const steps = Math.max(1, Math.ceil(dist / 0.5));
+            for (let s = 0; s <= steps; s++) {
+              const t = s / steps;
+              const tc = Math.floor(vx + (hit.x - vx) * t);
+              const tr = Math.floor(vz + (hit.z - vz) * t);
+              if (tc >= 0 && tc < sim.cols && tr >= 0 && tr < sim.rows) {
+                const k = `${tc},${tr}`;
+                this._fogActiveSet.add(k);
+                if (this.fogExplored) this.fogExplored.add(k);
+              }
+            }
+          };
+          for (const v of viewersUpd) {
+            for (let i = 0; i <= 24; i++) {
+              const ang = v.turretAngle - halfConeUpd + (2 * halfConeUpd * i) / 24;
+              stampRay(v.x, v.z, ang, coneRangeUpd);
+            }
+            for (let i = 0; i < 8; i++) {
+              stampRay(v.x, v.z, (i * Math.PI) / 4, 2.5);
+            }
+          }
+        }
+      }
 
       // 1. Floor & Water Trenches & Map Blocks
       for (let r = minR; r <= maxR; r++) {
@@ -6926,27 +7438,42 @@ window.BTW = window.BTW || {};
           const wx = c + 0.5;
           const wz = r + 0.5;
 
+          let tileTint = '#ffffff';
+          if (sim.fogOfWar) {
+            const fKey = `${c},${r}`;
+            const isSeen = (this._fogActiveSet && this._fogActiveSet.has(fKey)) || (this.fogExplored && this.fogExplored.has(fKey));
+            if (!isSeen) {
+              tileTint = '#090d14';
+            }
+          }
+
           if (tile.type === 'water') {
-            R.drawQuad(wx, -0.14, wz, 1.0, 1.0, 0, liquidTex, '#ffffff', 1.0, liquidEmissive);
+            R.drawQuad(wx, -0.14, wz, 1.0, 1.0, 0, liquidTex, tileTint, 1.0, tileTint === '#ffffff' ? liquidEmissive : 0);
             continue;
           }
 
-          R.drawQuad(wx, 0, wz, 1.0, 1.0, 0, (r + c) % 2 === 0 ? floorA : floorB, '#ffffff');
+          R.drawQuad(wx, 0, wz, 1.0, 1.0, 0, (r + c) % 2 === 0 ? floorA : floorB, tileTint);
 
           if (tile.type === 'steel') {
-            R.drawBox(wx, 0.52, wz, 1.0, 1.04, 1.0, 0, steelTex, '#ffffff');
+            R.drawBox(wx, 0.52, wz, 1.0, 1.04, 1.0, 0, steelTex, tileTint);
           } else if (tile.type === 'brick') {
             const tex = tile.hp <= tile.maxHp * 0.5 ? brickCrack : brickFull;
-            R.drawBox(wx, 0.48, wz, 1.0, 0.96, 1.0, 0, tex, '#ffffff');
+            R.drawBox(wx, 0.48, wz, 1.0, 0.96, 1.0, 0, tex, tileTint);
           } else if (tile.type === 'crate') {
-            R.drawBox(wx, 0.42, wz, 0.86, 0.84, 0.86, 0, 'crate', '#ffffff');
+            R.drawBox(wx, 0.42, wz, 0.86, 0.84, 0.86, 0, 'crate', tileTint);
           } else if (tile.type === 'barrel') {
             R.drawQuad(wx + 0.04, 0.012, wz + 0.05, 0.72, 0.72, 0, 'white', '#000000', 0.38);
-            R.drawBox(wx, 0.40, wz, 0.64, 0.80, 0.64, 0, 'barrel', '#ffffff');
+            R.drawBox(wx, 0.40, wz, 0.64, 0.80, 0.64, 0, 'barrel', tileTint);
           } else if (tile.type === 'gate') {
             const pulse = 0.75 + Math.sin(timeSec * 8) * 0.25;
             const vert = sim.getTile(c, r - 1).type === 'gate' || sim.getTile(c, r + 1).type === 'gate';
-            R.drawBox(wx, 0.48, wz, vert ? 0.28 : 0.98, 0.92, vert ? 0.98 : 0.28, 0, 'gate', '#ffffff', 0.88, pulse);
+            R.drawBox(wx, 0.48, wz, vert ? 0.28 : 0.98, 0.92, vert ? 0.98 : 0.28, 0, 'gate', tileTint, 0.88, tileTint === '#ffffff' ? pulse : 0);
+          } else if (tile.type === 'slit_cover') {
+            const teamCol = tile.team === 'player' ? '#38bdf8' : '#f87171';
+            R.drawBox(wx, 0.20, wz, 0.96, 0.40, 0.96, 0, steelTex, tileTint);
+            R.drawBox(wx, 0.56, wz - 0.34, 0.96, 0.32, 0.28, 0, steelTex, tileTint === '#090d14' ? tileTint : teamCol);
+            R.drawBox(wx, 0.56, wz + 0.34, 0.96, 0.32, 0.28, 0, steelTex, tileTint === '#090d14' ? tileTint : teamCol);
+            R.drawBox(wx, 0.86, wz, 0.96, 0.24, 0.96, 0, steelTex, tileTint);
           }
         }
       }
@@ -7043,12 +7570,32 @@ window.BTW = window.BTW || {};
         }
       }
 
-      // 4.5. Territory War Strongpoints & Citadel Fortress Cores
+      // 4.5. Territory War Hex Grid, Strongpoints & Citadel Fortress Cores
       if (sim.isTerritory) {
+        if (sim.territoryHexes && sim.territoryHexes.length > 0) {
+          const hr = sim.territoryHexRadius || 5.5;
+          const hexSize = hr * 2.02;
+          const maxHX = 16 * zScale + hr * 2;
+          const maxHZ = 14 * zScale + hr * 2;
+          for (const h of sim.territoryHexes) {
+            if (Math.abs(h.x - this.camX) > maxHX || Math.abs(h.z - this.camZ) > maxHZ) continue;
+            const col = h.isIndustrial
+              ? (h.owner === 'player' ? '#38bdf8' : (h.owner === 'enemy' ? '#f87171' : '#fbbf24'))
+              : (h.owner === 'player' ? '#38bdf8' : (h.owner === 'enemy' ? '#f87171' : '#94a3b8'));
+            const alpha = h.isIndustrial ? 0.65 : (h.owner === 'neutral' ? 0.22 : 0.42);
+            const emissive = h.isIndustrial ? 0.65 : (h.owner === 'neutral' ? 0.1 : 0.35);
+            R.drawQuad(h.x, 0.025, h.z, hexSize, hexSize, 0, 'hexTile', col, alpha, emissive);
+            if (h.isIndustrial) {
+              const iconCol = h.owner === 'player' ? '#bae6fd' : (h.owner === 'enemy' ? '#fecaca' : '#fde68a');
+              const iconSz = hr * (1.0 + 0.12 * ((h.factoryLevel || 1) - 1));
+              R.drawQuad(h.x, 0.04, h.z, iconSz, iconSz, 0, 'factoryIcon', iconCol, 0.92, 0.85);
+            }
+          }
+        }
         // Strongpoints & Scattered Fortress Architecture
         if (sim.strongpoints) {
           for (const sp of sim.strongpoints) {
-            if (Math.abs(sp.x - this.camX) < 26 && Math.abs(sp.z - this.camZ) < 22) {
+            if (Math.abs(sp.x - this.camX) < 26 * zScale && Math.abs(sp.z - this.camZ) < 22 * zScale) {
               const isAllied = sp.owner === 'player' || sp.owner === 'allied';
               const isEnemy = sp.owner === 'enemy';
               const beaconCol = isAllied ? '#33f0ff' : (isEnemy ? '#ff4444' : '#ffcc33');
@@ -7090,7 +7637,7 @@ window.BTW = window.BTW || {};
         // Fortress Citadel Cores
         const renderCore = (core, isAllied) => {
           if (!core || core.hp <= 0) return;
-          if (Math.abs(core.x - this.camX) > 28 || Math.abs(core.z - this.camZ) > 24) return;
+          if (Math.abs(core.x - this.camX) > 28 * zScale || Math.abs(core.z - this.camZ) > 24 * zScale) return;
           const col = isAllied ? '#33f0ff' : '#ff3344';
           const wallCol = isAllied ? '#2a4d70' : '#702a2a';
           // Rampart foundation
@@ -7225,6 +7772,8 @@ window.BTW = window.BTW || {};
           turretPart: e.turretPart || null,
           equippedParts: e.enginePart ? { engine: e.enginePart } : null,
           repairCore: !!e.repairCore,
+          commanderColor: e.commanderColor || null,
+          isCommander: !!e.isCommander,
           isReady: !e.activeShell && (e.rechargeTimer === undefined || e.rechargeTimer <= 0)
         });
       }
@@ -7256,9 +7805,47 @@ window.BTW = window.BTW || {};
               netStuck: !!(a.netStuckTimer > 0),
               isSieged: !!a.isSieged,
               siegeProgress: a.siegeProgress || 0,
+              commanderColor: a.commanderColor || null,
+              isCommander: !!a.isCommander,
               isReady: !a.activeShell && (a.rechargeTimer === undefined || a.rechargeTimer <= 0)
             });
           }
+        }
+      }
+
+      // Sniper Barrel Tip Lock-On Glow (Green while locking on -> Red when locked on)
+      const sniperTanks = [
+        sim.player,
+        ...(sim.enemies || []),
+        ...(sim.allies || []),
+        ...(sim.remotePlayers ? Array.from(sim.remotePlayers.values()) : [])
+      ];
+      for (const st of sniperTanks) {
+        if (!st || st.dead || st.downed) continue;
+        const sw = (st.def && st.def.weaponType) || st.weaponType;
+        if (sw !== 'sniper_rifle') continue;
+        if (st !== sim.player && !this.isEnemyVisibleInFog(st, timeSec)) continue;
+        const inCov = typeof sim.isTankInCover === 'function' ? sim.isTankInCover(st) : false;
+        const charge = st.sniperCharge || 0;
+        let showGlow = false;
+        let isLocked = false;
+        if (charge > 0) {
+          showGlow = true;
+          isLocked = charge >= 2.65;
+        } else if (inCov && (st.sniperCoverShotsLeft === undefined || st.sniperCoverShotsLeft > 0)) {
+          showGlow = true;
+          isLocked = (st.sniperCoverTimer || 0) <= 0.35;
+        }
+        if (showGlow) {
+          const sScale = st.scale || 1.0;
+          const muzDist = 0.72 * sScale;
+          const gx = st.x + Math.cos(st.turretAngle) * muzDist;
+          const gz = st.z + Math.sin(st.turretAngle) * muzDist;
+          const gy = 0.46 * sScale;
+          const col = isLocked ? '#ef4444' : '#22c55e';
+          const pulse = 1.0 + Math.sin(timeSec * (isLocked ? 18.0 : 10.0)) * 0.16;
+          R.drawBox(gx, gy, gz, 0.16 * pulse, 0.16 * pulse, 0.16 * pulse, timeSec * 5.0, 'white', col, 0.95, 1.0);
+          R.drawBox(gx, gy, gz, 0.27 * pulse, 0.27 * pulse, 0.27 * pulse, -timeSec * 3.5, 'white', col, 0.38, 1.0);
         }
       }
 
@@ -7348,6 +7935,8 @@ window.BTW = window.BTW || {};
           // Extra large glowing heavy kinetic slug
           R.drawQuad(b.x + 0.04, 0.012, b.z + 0.04, 0.38, 0.38, 0, 'white', '#000000', 0.4);
           R.drawBox(b.x, by, b.z, 0.38, 0.24, 0.24, b.angle, 'white', b.color, 1.0, 0.95);
+        } else if (b.kind === 'sniper_shot') {
+          R.drawBox(b.x, by, b.z, 0.54, 0.11, 0.11, b.angle, 'white', '#34d399', 1.0, 1.0);
         } else if (b.kind === 'archer_arrow') {
           let arrowColor = b.color || '#bef264';
           if (b.originX !== undefined && b.originZ !== undefined) {
@@ -7384,40 +7973,48 @@ window.BTW = window.BTW || {};
         R.drawBox(pt.x, pt.y, pt.z, pt.size, pt.size, pt.size, pt.angle, 'white', pt.color, alpha, pt.emissive);
       }
 
-      // 8. Fog of War Shroud Pass (drawn after opaque world geometry)
+      // 8. Fog of War Explored Update (lightweight ray-march, throttled by movement/rotation)
       const fp = sim.player;
-      if (sim.fogOfWar && fp && !fp.dead) {
-        for (let r = minR; r <= maxR; r++) {
-          for (let c = minC; c <= maxC; c++) {
-            const wx = c + 0.5;
-            const wz = r + 0.5;
-            const key = `${c},${r}`;
-            let vis = this.isPointInFogVision(fp.x, fp.z, fp.turretAngle, wx, wz, true);
-            if (!vis && sim.allies && sim.allies.length > 0) {
-              for (const a of sim.allies) {
-                if (a && !a.dead && this.isPointInFogVision(a.x, a.z, a.turretAngle, wx, wz, true)) {
-                  vis = true;
-                  break;
-                }
+      if (sim.fogOfWar && fp && !fp.dead && this.fogExplored) {
+        const viewersUpd = [fp];
+        if (sim.allies) {
+          for (const a of sim.allies) if (a && !a.dead) viewersUpd.push(a);
+        }
+        if (sim.remotePlayers) {
+          for (const rp of sim.remotePlayers.values()) {
+            if (rp && !rp.dead && !rp.downed && rp.isTeammate) viewersUpd.push(rp);
+          }
+        }
+        if (sim.teammate && !sim.teammate.dead) viewersUpd.push(sim.teammate);
+
+        const nowMs = performance.now();
+        if (!this._lastFogExploreMs || (nowMs - this._lastFogExploreMs) >= 100) {
+          this._lastFogExploreMs = nowMs;
+          const halfConeUpd = Math.PI / 5.2;
+          const coneRangeUpd = 13.5;
+          const stampRay = (vx, vz, ang, maxD) => {
+            const hit = this.castFogRay(vx, vz, ang, maxD);
+            const dist = Math.hypot(hit.x - vx, hit.z - vz);
+            const steps = Math.max(1, Math.ceil(dist / 0.75));
+            for (let s = 0; s <= steps; s++) {
+              const t = s / steps;
+              const tc = Math.floor(vx + (hit.x - vx) * t);
+              const tr = Math.floor(vz + (hit.z - vz) * t);
+              if (tc >= 0 && tc < sim.cols && tr >= 0 && tr < sim.rows) {
+                this.fogExplored.add(`${tc},${tr}`);
               }
             }
-            if (!vis && sim.remotePlayers && sim.remotePlayers.size > 0) {
-              for (const rp of sim.remotePlayers.values()) {
-                if (rp && !rp.dead && !rp.downed && rp.isTeammate && this.isPointInFogVision(rp.x, rp.z, rp.turretAngle, wx, wz, true)) {
-                  vis = true;
-                  break;
-                }
-              }
+          };
+          for (const v of viewersUpd) {
+            for (let i = 0; i <= 20; i++) {
+              const ang = v.turretAngle - halfConeUpd + (2 * halfConeUpd * i) / 20;
+              stampRay(v.x, v.z, ang, coneRangeUpd);
             }
-            if (!vis && sim.teammate && !sim.teammate.dead && this.isPointInFogVision(sim.teammate.x, sim.teammate.z, sim.teammate.turretAngle, wx, wz, true)) {
-              vis = true;
-            }
-            if (vis) {
-              if (this.fogExplored) this.fogExplored.add(key);
+            for (let i = 0; i < 8; i++) {
+              stampRay(v.x, v.z, (i * Math.PI) / 4, 2.5);
             }
           }
         }
-        R.gl.depthMask(true);
       }
     },
 
@@ -7480,64 +8077,13 @@ window.BTW = window.BTW || {};
       fctx.setTransform(1, 0, 0, 1, 0, 0);
       fctx.globalCompositeOperation = 'source-over';
       fctx.clearRect(0, 0, fw, fh);
-      fctx.fillStyle = 'rgba(4, 7, 13, 0.92)';
+      // Soft dim for explored/outside-cone areas (unexplored tiles are already darkened in 3D)
+      fctx.fillStyle = 'rgba(4, 7, 13, 0.48)';
       fctx.fillRect(0, 0, fw, fh);
 
       fctx.scale(scale, scale);
       fctx.globalCompositeOperation = 'destination-out';
 
-      // Softly dim explored tiles without grid seams or jagged edges
-      if (this.fogExplored && this.fogExplored.size > 0) {
-        if (!this._fogExpCanvas) {
-          this._fogExpCanvas = document.createElement('canvas');
-          this._fogExpCtx = this._fogExpCanvas.getContext('2d');
-        }
-        const expW = Math.max(1, Math.floor(fw * 0.5));
-        const expH = Math.max(1, Math.floor(fh * 0.5));
-        if (this._fogExpCanvas.width !== expW || this._fogExpCanvas.height !== expH) {
-          this._fogExpCanvas.width = expW;
-          this._fogExpCanvas.height = expH;
-        }
-        const ectx = this._fogExpCtx;
-        ectx.save();
-        ectx.setTransform(1, 0, 0, 1, 0, 0);
-        ectx.clearRect(0, 0, expW, expH);
-        ectx.scale(expW / cw, expH / ch);
-        ectx.fillStyle = '#000000';
-        ectx.beginPath();
-        const camX = this.camX !== undefined ? this.camX : fp.x;
-        const camZ = this.camZ !== undefined ? this.camZ : fp.z;
-        const minC = Math.max(0, Math.floor(camX - 18));
-        const maxC = Math.min(sim.cols - 1, Math.ceil(camX + 18));
-        const minR = Math.max(0, Math.floor(camZ - 14));
-        const maxR = Math.min(sim.rows - 1, Math.ceil(camZ + 14));
-        for (let r = minR; r <= maxR; r++) {
-          for (let c = minC; c <= maxC; c++) {
-            if (!this.fogExplored.has(`${c},${r}`)) continue;
-            const p00 = R.worldToScreen(c - 0.04, 0.0, r - 0.04);
-            const p10 = R.worldToScreen(c + 1.04, 0.0, r - 0.04);
-            const p11 = R.worldToScreen(c + 1.04, 0.0, r + 1.04);
-            const p01 = R.worldToScreen(c - 0.04, 0.0, r + 1.04);
-            if (!p00 || !p10 || !p11 || !p01) continue;
-            ectx.moveTo(p00.x, p00.y);
-            ectx.lineTo(p10.x, p10.y);
-            ectx.lineTo(p11.x, p11.y);
-            ectx.lineTo(p01.x, p01.y);
-            ectx.closePath();
-          }
-        }
-        ectx.fill();
-        ectx.restore();
-
-        fctx.save();
-        fctx.globalAlpha = 0.44;
-        fctx.filter = 'blur(6px)';
-        fctx.drawImage(this._fogExpCanvas, 0, 0, cw, ch);
-        fctx.filter = 'none';
-        fctx.restore();
-      }
-
-      // Collect friendly viewers (player + allies + coop teammates)
       const viewers = [fp];
       if (sim.allies) {
         for (const a of sim.allies) if (a && !a.dead) viewers.push(a);
@@ -7552,15 +8098,11 @@ window.BTW = window.BTW || {};
       const halfCone = Math.PI / 5.2;
       const coneRange = 13.5;
 
-      fctx.shadowColor = 'rgba(0, 0, 0, 1)';
-      fctx.shadowBlur = 18;
-
       for (const v of viewers) {
         const originSp = R.worldToScreen(v.x, 0.45, v.z);
         if (!originSp) continue;
 
-        // Smooth raycasted turret vision cone
-        const coneRays = 64;
+        const coneRays = 32;
         fctx.beginPath();
         fctx.moveTo(originSp.x, originSp.y);
         for (let i = 0; i <= coneRays; i++) {
@@ -7684,6 +8226,66 @@ window.BTW = window.BTW || {};
             ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, Math.max(0, bw * (sim.enemyCore.hp / sim.enemyCore.maxHp)), bh);
           }
         }
+        // Industrial Hex Clockwise Spawning Cycle Highlight
+        if (sim.territoryHexes && sim.territoryHexes.length > 0) {
+          const hr = (sim.territoryHexRadius || 5.5) * 1.03;
+          const twRate = Math.max(0.25, (sim.territorySetupConfig && sim.territorySetupConfig.spawnRate) || 1.0);
+          const waveInterval = 14.0 / twRate;
+          const cyclePct = Math.max(0, Math.min(1, 1.0 - (sim.territoryWaveTimer || 0) / waveInterval));
+          const zScale2 = sim.isSpectator ? (this.spectatorZoom || 1.4) : 1.0;
+          const maxHX = 18 * zScale2 + hr * 2;
+          const maxHZ = 15 * zScale2 + hr * 2;
+          for (const h of sim.territoryHexes) {
+            if (!h.isIndustrial || (h.owner !== 'player' && h.owner !== 'enemy')) continue;
+            if (Math.abs(h.x - this.camX) > maxHX || Math.abs(h.z - this.camZ) > maxHZ) continue;
+            const pts = [];
+            let validAll = true;
+            for (let i = 0; i < 6; i++) {
+              const ang = -Math.PI / 2 + (i * Math.PI) / 3;
+              const pScr = R.worldToScreen(h.x + hr * Math.cos(ang), 0.06, h.z + hr * Math.sin(ang));
+              if (!pScr) { validAll = false; break; }
+              pts.push(pScr);
+            }
+            if (!validAll) continue;
+            ctx.save();
+            // Dim full-hex track
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < 6; i++) ctx.lineTo(pts[i].x, pts[i].y);
+            ctx.closePath();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+            ctx.lineWidth = Math.max(1.5, 2.5 / Math.sqrt(zScale2));
+            ctx.stroke();
+
+            // Clockwise filling highlight
+            if (cyclePct > 0.005) {
+              const totalEdgeProg = cyclePct * 6;
+              const fullEdges = Math.floor(totalEdgeProg);
+              const partial = totalEdgeProg - fullEdges;
+              const hlCol = h.owner === 'player' ? '#38bdf8' : '#f87171';
+              ctx.beginPath();
+              ctx.moveTo(pts[0].x, pts[0].y);
+              for (let e = 0; e < fullEdges && e < 6; e++) {
+                const nxt = pts[(e + 1) % 6];
+                ctx.lineTo(nxt.x, nxt.y);
+              }
+              if (fullEdges < 6 && partial > 0) {
+                const a = pts[fullEdges];
+                const b = pts[(fullEdges + 1) % 6];
+                ctx.lineTo(a.x + (b.x - a.x) * partial, a.y + (b.y - a.y) * partial);
+              }
+              ctx.strokeStyle = hlCol;
+              ctx.shadowColor = hlCol;
+              ctx.shadowBlur = 8;
+              ctx.lineWidth = Math.max(2.2, 4.0 / Math.sqrt(zScale2));
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
         // Strongpoint Beacons
         if (sim.strongpoints) {
           for (const stp of sim.strongpoints) {
@@ -7708,21 +8310,87 @@ window.BTW = window.BTW || {};
         }
       }
 
+      // Helper: crisp vector banner icon (no emoji) for zoomed-out spectator view
+      const drawCommanderBannerIcon = (cx, cy, fillCol, borderCol) => {
+        ctx.save();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 5, cy + 4);
+        ctx.lineTo(cx - 5, cy - 16);
+        ctx.stroke();
+        ctx.fillStyle = fillCol;
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - 4, cy - 15);
+        ctx.lineTo(cx + 12, cy - 15);
+        ctx.lineTo(cx + 8, cy - 10.5);
+        ctx.lineTo(cx + 12, cy - 6);
+        ctx.lineTo(cx - 4, cy - 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.arc(cx - 5, cy - 17, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+
+      const isZoomedOutSpectator = !!(sim.isSpectator && (this.spectatorZoom || 1.0) >= 3.2);
+
+      // Enemy Commanders (Territory War)
+      if (sim.isTerritory && sim.enemies && sim.enemies.length > 0) {
+        for (const e of sim.enemies) {
+          if (!e || e.dead || !e.isCommander) continue;
+          const sp = R.worldToScreen(e.x, 0.95, e.z);
+          if (!sp) continue;
+          const cmdCol = e.commanderColor || '#fbbf24';
+          if (isZoomedOutSpectator) {
+            drawCommanderBannerIcon(sp.x, sp.y - 6, cmdCol, '#ff4444');
+          } else {
+            ctx.font = '900 9px "Arial Black", Impact, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#000';
+            ctx.fillText('[COMMANDER]', sp.x + 1, sp.y - 7);
+            ctx.fillStyle = cmdCol;
+            ctx.fillText('[COMMANDER]', sp.x, sp.y - 8);
+
+            const bw = 28;
+            const bh = 3.5;
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(sp.x - bw / 2 - 1, sp.y - bh / 2 - 1, bw + 2, bh + 2);
+            ctx.fillStyle = cmdCol;
+            ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, Math.max(0, bw * (e.hp / e.maxHp)), bh);
+          }
+        }
+      }
+
       // Allied AI Tanks (Territory War & Survival Squad Draft)
       if (sim.allies && sim.allies.length > 0) {
         for (const a of sim.allies) {
           if (a && !a.dead) {
             const sp = R.worldToScreen(a.x, 0.88, a.z);
             if (sp) {
+              if (a.isCommander && isZoomedOutSpectator) {
+                drawCommanderBannerIcon(sp.x, sp.y - 6, a.commanderColor || '#fbbf24', '#38bdf8');
+                continue;
+              }
               const roleStr = (a.def && a.def.role) || '';
               const weaponStr = (a.def && a.def.weaponType) || '';
               const isMedic = roleStr === 'heal' || roleStr === 'support_heal' || weaponStr === 'heal_cannon';
               const isSpeed = roleStr === 'speed' || roleStr === 'support_speed' || weaponStr === 'speed_pulse';
               const isNet = roleStr === 'net' || roleStr === 'support_net' || weaponStr === 'net_gun';
-              const roleTag = (a.def && a.def.roleTag)
-                ? a.def.roleTag
-                : (isMedic ? 'MEDIC' : (isSpeed ? 'BOOST' : (isNet ? 'NET' : 'BATTLE')));
-              const roleCol = isMedic ? '#27e875' : (isSpeed ? '#ffcc00' : (isNet ? '#33e8ff' : '#5c95e8'));
+              const isBuilder = roleStr === 'support_builder';
+              const roleTag = a.isCommander
+                ? 'COMMANDER'
+                : ((a.def && a.def.roleTag)
+                  ? a.def.roleTag
+                  : (isMedic ? 'MEDIC' : (isSpeed ? 'BOOST' : (isNet ? 'NET' : (isBuilder ? 'COVER' : 'BATTLE')))));
+              const roleCol = a.isCommander
+                ? (a.commanderColor || '#fbbf24')
+                : (isMedic ? '#27e875' : (isSpeed ? '#ffcc00' : (isNet ? '#33e8ff' : (isBuilder ? '#f59e0b' : '#5c95e8'))));
 
               ctx.font = '900 9px "Arial Black", Impact, sans-serif';
               ctx.textAlign = 'center';
@@ -7731,12 +8399,68 @@ window.BTW = window.BTW || {};
               ctx.fillStyle = roleCol;
               ctx.fillText(`[${roleTag}]`, sp.x, sp.y - 8);
 
-              const bw = 24;
+              const bw = a.isCommander ? 28 : 24;
               const bh = 3.5;
               ctx.fillStyle = 'rgba(0,0,0,0.7)';
               ctx.fillRect(sp.x - bw / 2 - 1, sp.y - bh / 2 - 1, bw + 2, bh + 2);
               ctx.fillStyle = roleCol;
               ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, Math.max(0, bw * (a.hp / a.maxHp)), bh);
+            }
+          }
+        }
+      }
+
+      // Sniper Tank Lock-On Charge Bar, Cover Salvo Pips & Sightline
+      if (sim.player && !sim.player.dead && !sim.player.downed) {
+        const spTank = sim.player;
+        const wType = (spTank.def && spTank.def.weaponType) || '';
+        if (wType === 'sniper_rifle') {
+          const inCov = typeof sim.isTankInCover === 'function' ? sim.isTankInCover(spTank) : false;
+          const sp = R.worldToScreen(spTank.x, 1.15, spTank.z);
+          if (sp) {
+            const bw = 46;
+            const bh = 6;
+            const bx = sp.x - bw / 2;
+            const by = sp.y - bh / 2;
+            if (inCov) {
+              const shotsLeft = spTank.sniperCoverShotsLeft !== undefined ? spTank.sniperCoverShotsLeft : 10;
+              const pipW = 4;
+              const gap = 1;
+              const totalW = 10 * pipW + 9 * gap;
+              const px0 = sp.x - totalW / 2;
+              for (let i = 0; i < 10; i++) {
+                ctx.fillStyle = i < shotsLeft ? '#34d399' : 'rgba(30, 41, 59, 0.85)';
+                ctx.fillRect(px0 + i * (pipW + gap), by - 4, pipW, 4);
+              }
+              const cdPct = Math.max(0, Math.min(1, 1 - ((spTank.sniperCoverTimer || 0) / 1.0)));
+              ctx.fillStyle = 'rgba(0,0,0,0.75)';
+              ctx.fillRect(bx - 1, by + 2, bw + 2, 5);
+              ctx.fillStyle = shotsLeft > 0 ? '#10b981' : '#f59e0b';
+              ctx.fillRect(bx, by + 3, bw * cdPct, 3);
+            } else if ((spTank.sniperCharge || 0) > 0) {
+              const pct = Math.max(0, Math.min(1, spTank.sniperCharge / 3.0));
+              ctx.fillStyle = 'rgba(0,0,0,0.78)';
+              ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+              ctx.fillRect(bx, by, bw, bh);
+              ctx.fillStyle = pct >= 0.85 ? '#a7f3d0' : '#34d399';
+              ctx.fillRect(bx, by, bw * pct, bh);
+            }
+          }
+          if (spTank.sniperLockedTarget && !spTank.sniperLockedTarget.dead && ((spTank.sniperCharge || 0) > 0 || inCov)) {
+            const s1 = R.worldToScreen(spTank.x, 0.48, spTank.z);
+            const s2 = R.worldToScreen(spTank.sniperLockedTarget.x, 0.48, spTank.sniperLockedTarget.z);
+            if (s1 && s2) {
+              const isLockedSight = (spTank.sniperCharge || 0) >= 2.65 || (inCov && (spTank.sniperCoverTimer || 0) <= 0.35);
+              ctx.save();
+              ctx.strokeStyle = isLockedSight ? 'rgba(239, 68, 68, 0.75)' : 'rgba(34, 197, 94, 0.6)';
+              ctx.lineWidth = isLockedSight ? 2.0 : 1.6;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(s1.x, s1.y);
+              ctx.lineTo(s2.x, s2.y);
+              ctx.stroke();
+              ctx.restore();
             }
           }
         }
@@ -7971,7 +8695,7 @@ window.BTW = window.BTW || {};
   };
 
   // Helper to render tank at optional Hangar pedestal elevation (default Y = 0.18)
-  function glPushTankOnPedestal(R, def, angle, menuTurretAngle, elevation = 0.18, equippedParts = null, repairCore = false) {
+  function glPushTankOnPedestal(R, def, angle, menuTurretAngle, elevation = 0.18, equippedParts = null, repairCore = false, fixedBodyAngle = null) {
     // Temporarily render tank parts elevated when pedestal is shown
     const origDrawPart = R.drawPart;
     const origDrawQuad = R.drawQuad;
@@ -7983,7 +8707,7 @@ window.BTW = window.BTW || {};
         return origDrawQuad.call(R, wx, wy + elevation, wz, sx, sz, a, tex, col, al, em, uvs);
       };
     }
-    const bodyAngle = angle * 0.5;
+    const bodyAngle = fixedBodyAngle != null ? fixedBodyAngle : angle * 0.5;
     let turretAngle;
     if (menuTurretAngle != null) {
       turretAngle = def.fixedHull ? bodyAngle : (bodyAngle + menuTurretAngle);
@@ -7997,7 +8721,7 @@ window.BTW = window.BTW || {};
         bodyAngle,
         turretAngle,
         recoil: 0,
-        trackScroll: angle * 0.6,
+        trackScroll: fixedBodyAngle != null ? 0 : angle * 0.6,
         hullColor: def.hullColor,
         trimColor: def.trimColor,
         turretColor: def.turretColor,

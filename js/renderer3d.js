@@ -494,9 +494,10 @@ window.BTW = window.BTW || {};
 
     drawBox(wx, wy, wz, sx, sy, sz, angle, texName, colorHex, alpha = 1.0, emissive = 0.0, pitch = 0) {
       const effAlpha = alpha * (this._tankAlpha !== undefined ? this._tankAlpha : 1.0);
+      const effTex = (this.solidColors && this._inDrawTank) ? 'white' : texName;
       this.gl.depthMask(effAlpha >= 0.99);
       this.bindGeom('cube');
-      this.bindTex(texName);
+      this.bindTex(effTex);
       this.setModel(wx, wy, wz, sx, sy, sz, angle || 0, pitch || 0);
       const c = this.rgb(colorHex);
       this.gl.uniform4f(this.locs.uColor, c[0], c[1], c[2], effAlpha);
@@ -560,10 +561,14 @@ window.BTW = window.BTW || {};
         gunPart = null,
         turretPart = null,
         repairCore = false,
+        commanderColor = null,
+        isCommander = false,
         alpha = 1.0
       } = opts;
       const prevTankAlpha = this._tankAlpha;
+      const prevInDrawTank = this._inDrawTank;
       this._tankAlpha = alpha;
+      this._inDrawTank = true;
       try {
       const effTurretAngle = fixedHull ? bodyAngle : turretAngle;
       const effGunPart = gunPart || (equippedParts && equippedParts.gun) || (weaponType === 'vulcan' ? 'gun_vulcan' : (weaponType === 'howitzer' ? 'gun_howitzer' : (weaponType === 'stalker' ? 'gun_stalker' : 'gun_standard')));
@@ -1318,6 +1323,15 @@ window.BTW = window.BTW || {};
       const ty = (isHeavyCannonHull ? 0.38 : 0.36) * S;
       const rec = -recoil * (weaponType === 'detonator_cannon' ? 0.18 : 0.16) * S;
 
+      if (commanderColor) {
+        const gCol = flash > 0 ? '#ffffff' : commanderColor;
+        // Rear engine deck grill / vents colored to Commander's squad color
+        this.drawPart(x, 0, z, bodyAngle, -0.24 * S, 0.388 * S, -0.11 * S, 0.17 * S, 0.03 * S, 0.15 * S, 'armor', gCol, Math.max(em, 0.25));
+        this.drawPart(x, 0, z, bodyAngle, -0.24 * S, 0.388 * S,  0.11 * S, 0.17 * S, 0.03 * S, 0.15 * S, 'armor', gCol, Math.max(em, 0.25));
+        // Front hull grill bar
+        this.drawPart(x, 0, z, bodyAngle,  0.41 * S, 0.20 * S, 0, 0.04 * S, 0.09 * S, 0.26 * S, 'armor', gCol, Math.max(em, 0.25));
+      }
+
       if (isBulldozer) {
         // Bulldozer weapon is the articulated front hydraulic plow blade
       } else if (weaponType === 'artillery') {
@@ -1394,6 +1408,9 @@ window.BTW = window.BTW || {};
         for (const bZ of [-0.17 * S, 0, 0.17 * S]) {
           this.drawPart(x, ty, z, turretAngle, 0.42 * S + rec, 0.12 * S, bZ, 0.52 * S, 0.08 * S, 0.08 * S, 'steel', '#b4c8db', em);
           this.drawPart(x, ty, z, turretAngle, 0.66 * S + rec, 0.12 * S, bZ, 0.08 * S, 0.11 * S, 0.11 * S, armorTex, tc, em);
+        }
+        if (isCommander) {
+          this.drawPart(x, ty, z, turretAngle, -0.16 * S, 0.32 * S, 0.12 * S, 0.06 * S, 0.18 * S, 0.06 * S, 'white', '#fbbf24', 0.95);
         }
       } else if (weaponType === 'siege_cannon') {
         // Massive Heavy Turret with Extended Reinforced Single Siege Barrel + Multi-Baffle Muzzle Brake
@@ -1881,6 +1898,7 @@ window.BTW = window.BTW || {};
       }
       } finally {
         this._tankAlpha = prevTankAlpha !== undefined ? prevTankAlpha : 1.0;
+        this._inDrawTank = !!prevInDrawTank;
       }
     },
 

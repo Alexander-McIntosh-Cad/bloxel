@@ -51,6 +51,7 @@ window.BTW = window.BTW || {};
       this.fireZones = [];
       this.potionZones = [];
       this.sensorGhosts = [];
+      this.coverSpots = [];
       this.fogExploreGroups = new Map();
       this.pickups = [];
       this.nextPickupId = 1;
@@ -166,6 +167,9 @@ window.BTW = window.BTW || {};
       this.stealthReinforceCooldown = 0;
       this.objectivePoint = (mapDef && mapDef.objectivePoint) ? { ...mapDef.objectivePoint } : null;
       this.isTerritory = !!(mapDef && (mapDef.id === 'territory_war' || mapDef.isTerritory));
+      const twCfg = (this.isTerritory && this.territorySetupConfig) ? this.territorySetupConfig : {};
+      this.territorySide = this.isTerritory ? (twCfg.side || 'blue') : 'blue';
+      this.isSpectator = this.isTerritory && this.territorySide === 'spectator';
       this.spawnTokens = 0;
       this.allies = [];
       this.nextTerritoryUnitId = 0;
@@ -193,6 +197,7 @@ window.BTW = window.BTW || {};
       this.fireZones = [];
       this.potionZones = [];
       this.sensorGhosts = [];
+      this.coverSpots = [];
       this.fogExploreGroups = new Map();
       this.pickups = [];
       this.nextPickupId = 1;
@@ -506,26 +511,56 @@ window.BTW = window.BTW || {};
             { id: 'viper_redoubt', name: 'Viper Redoubt', x: 191.5, z: 96.5, radius: 6.5, owner: 'enemy', capturePct: -100, progress: -100, defenses: [{ type: 'pillbox', ox: 0, oz: 4.0 }, { type: 'fortress_artillery', ox: 4.0, oz: 0 }] }
           ];
         }
-        this.strongpoints = rawStrongpoints.map(sp => ({
-          id: sp.id,
-          name: sp.name,
-          x: sp.x,
-          z: sp.z,
-          radius: sp.radius || 6.5,
-          owner: sp.owner || 'neutral',
-          capturePct: sp.owner === 'player' ? 100 : (sp.owner === 'enemy' ? -100 : 0),
-          progress: sp.owner === 'player' ? 100 : (sp.owner === 'enemy' ? -100 : 0),
-          defenses: sp.defenses ? sp.defenses.map(d => ({ ...d })) : []
-        }));
+        const twCfgInit = this.territorySetupConfig || {};
+        const twCoreHp = Math.max(1000, twCfgInit.coreHp || 8000);
+        const twSpawnRate = Math.max(0.25, twCfgInit.spawnRate || 1.0);
+        const twOutpostsMode = twCfgInit.outposts || 'balanced';
+        this.strongpoints = [];
+        this.initTerritoryHexGrid(twOutpostsMode);
 
+        const mapS = (this.cols || 250) / 250.0;
+        const alliedCoreCfg = (mapDef && mapDef.cores && mapDef.cores.allied) || {};
+        const enemyCoreCfg = (mapDef && mapDef.cores && mapDef.cores.enemy) || {};
         this.alliedCore = {
-          x: 16.5, z: 60.5, hp: 8000, maxHp: 8000, radius: 2.8, team: 'player', name: 'Allied Citadel'
+          x: alliedCoreCfg.x !== undefined ? alliedCoreCfg.x : 16.5 * mapS,
+          z: alliedCoreCfg.z !== undefined ? alliedCoreCfg.z : (this.rows * 0.5) + 0.5,
+          hp: twCoreHp, maxHp: twCoreHp, radius: 2.8, team: 'player', name: 'Allied Citadel'
         };
         this.enemyCore = {
-          x: 233.5, z: 60.5, hp: 8000, maxHp: 8000, radius: 2.8, team: 'enemy', name: 'Enemy Citadel'
+          x: enemyCoreCfg.x !== undefined ? enemyCoreCfg.x : (this.cols - 16.5 * mapS),
+          z: enemyCoreCfg.z !== undefined ? enemyCoreCfg.z : (this.rows * 0.5) + 0.5,
+          hp: twCoreHp, maxHp: twCoreHp, radius: 2.8, team: 'enemy', name: 'Enemy Citadel'
         };
-        this.territoryWaveTimer = 3.0;
+        this.territoryWaveTimer = 3.0 / twSpawnRate;
         this.territoryWaveCount = 0;
+
+        if (this.player) {
+          if (this.isSpectator) {
+            this.player.dead = true;
+            this.player.hp = 0;
+            this.player.x = -100;
+            this.player.z = -100;
+            this.playerRespawnTimer = 0;
+          } else {
+            const pTeam = (this.territorySide === 'red') ? 'enemy' : 'player';
+            this.player.team = pTeam;
+            const ownedFactories = (this.territoryHexes || []).filter((h) => h.isIndustrial && h.owner === pTeam);
+            const startFac = ownedFactories.length > 0 ? ownedFactories[0] : null;
+            if (startFac) {
+              this.player.x = startFac.x;
+              this.player.z = startFac.z;
+            } else if (pTeam === 'enemy') {
+              this.player.x = 225.5;
+              this.player.z = 60.5;
+            }
+            if (pTeam === 'enemy') {
+              this.player.bodyAngle = Math.PI;
+              this.player.turretAngle = Math.PI;
+            }
+            this.playerSpawnX = this.player.x;
+            this.playerSpawnZ = this.player.z;
+          }
+        }
 
         // Spawn Citadel Fortress Defenses
         const alliedCoreDefs = (mapDef && mapDef.cores && mapDef.cores.allied && mapDef.cores.allied.defenses) || [
@@ -602,26 +637,57 @@ window.BTW = window.BTW || {};
 
         // Spawn initial vanguard squads dispersed across North, Center, and South sectors!
         // Allied North Vanguard
-        const aN1 = this.spawnTerritoryUnit('tiger_assault', 28.5, 25.5, 'player'); if (aN1) aN1.frontlineSector = 'north';
-        const aN2 = this.spawnTerritoryUnit('speed', 25.5, 28.5, 'player'); if (aN2) aN2.frontlineSector = 'north';
+        const aN1 = this.spawnTerritoryUnit('tiger_assault', 28.5 * mapS, 25.5 * mapS, 'player'); if (aN1) aN1.frontlineSector = 'north';
+        const aN2 = this.spawnTerritoryUnit('speed', 25.5 * mapS, 28.5 * mapS, 'player'); if (aN2) aN2.frontlineSector = 'north';
+        const aN3 = this.spawnTerritoryUnit('bunker_builder', 26.5 * mapS, 23.5 * mapS, 'player'); if (aN3) aN3.frontlineSector = 'north';
         // Allied Center Vanguard
-        const aC1 = this.spawnTerritoryUnit('crucio', 25.5, 58.5, 'player'); if (aC1) aC1.frontlineSector = 'center';
-        const aC2 = this.spawnTerritoryUnit('heal', 22.5, 60.5, 'player'); if (aC2) aC2.frontlineSector = 'center';
-        const aC3 = this.spawnTerritoryUnit('net', 24.5, 63.5, 'player'); if (aC3) aC3.frontlineSector = 'center';
+        const aC1 = this.spawnTerritoryUnit('tiger_assault', 25.5 * mapS, 58.5 * mapS, 'player'); if (aC1) aC1.frontlineSector = 'center';
+        const aC2 = this.spawnTerritoryUnit('heal', 22.5 * mapS, 60.5 * mapS, 'player'); if (aC2) aC2.frontlineSector = 'center';
+        const aC3 = this.spawnTerritoryUnit('net', 24.5 * mapS, 63.5 * mapS, 'player'); if (aC3) aC3.frontlineSector = 'center';
+        const aC4 = this.spawnTerritoryUnit('bunker_builder', 26.5 * mapS, 55.5 * mapS, 'player'); if (aC4) aC4.frontlineSector = 'center';
         // Allied South Vanguard
-        const aS1 = this.spawnTerritoryUnit('tiger_assault', 28.5, 95.5, 'player'); if (aS1) aS1.frontlineSector = 'south';
-        const aS2 = this.spawnTerritoryUnit('heal', 25.5, 92.5, 'player'); if (aS2) aS2.frontlineSector = 'south';
+        const aS1 = this.spawnTerritoryUnit('tiger_assault', 28.5 * mapS, 95.5 * mapS, 'player'); if (aS1) aS1.frontlineSector = 'south';
+        const aS2 = this.spawnTerritoryUnit('heal', 25.5 * mapS, 92.5 * mapS, 'player'); if (aS2) aS2.frontlineSector = 'south';
+        const aS3 = this.spawnTerritoryUnit('wall_builder', 27.5 * mapS, 90.5 * mapS, 'player'); if (aS3) aS3.frontlineSector = 'south';
 
         // Enemy North Vanguard
-        const eN1 = this.spawnTerritoryUnit('tiger_assault', 221.5, 25.5, 'enemy'); if (eN1) eN1.frontlineSector = 'north';
-        const eN2 = this.spawnTerritoryUnit('speed', 224.5, 28.5, 'enemy'); if (eN2) eN2.frontlineSector = 'north';
+        const eN1 = this.spawnTerritoryUnit('tiger_assault', 221.5 * mapS, 25.5 * mapS, 'enemy'); if (eN1) eN1.frontlineSector = 'north';
+        const eN2 = this.spawnTerritoryUnit('speed', 224.5 * mapS, 28.5 * mapS, 'enemy'); if (eN2) eN2.frontlineSector = 'north';
+        const eN3 = this.spawnTerritoryUnit('bunker_builder', 223.5 * mapS, 23.5 * mapS, 'enemy'); if (eN3) eN3.frontlineSector = 'north';
         // Enemy Center Vanguard
-        const eC1 = this.spawnTerritoryUnit('crucio', 224.5, 58.5, 'enemy'); if (eC1) eC1.frontlineSector = 'center';
-        const eC2 = this.spawnTerritoryUnit('heal', 227.5, 60.5, 'enemy'); if (eC2) eC2.frontlineSector = 'center';
-        const eC3 = this.spawnTerritoryUnit('net', 225.5, 63.5, 'enemy'); if (eC3) eC3.frontlineSector = 'center';
+        const eC1 = this.spawnTerritoryUnit('tiger_assault', 224.5 * mapS, 58.5 * mapS, 'enemy'); if (eC1) eC1.frontlineSector = 'center';
+        const eC2 = this.spawnTerritoryUnit('heal', 227.5 * mapS, 60.5 * mapS, 'enemy'); if (eC2) eC2.frontlineSector = 'center';
+        const eC3 = this.spawnTerritoryUnit('net', 225.5 * mapS, 63.5 * mapS, 'enemy'); if (eC3) eC3.frontlineSector = 'center';
+        const eC4 = this.spawnTerritoryUnit('bunker_builder', 223.5 * mapS, 55.5 * mapS, 'enemy'); if (eC4) eC4.frontlineSector = 'center';
         // Enemy South Vanguard
-        const eS1 = this.spawnTerritoryUnit('tiger_assault', 221.5, 95.5, 'enemy'); if (eS1) eS1.frontlineSector = 'south';
-        const eS2 = this.spawnTerritoryUnit('heal', 224.5, 92.5, 'enemy'); if (eS2) eS2.frontlineSector = 'south';
+        const eS1 = this.spawnTerritoryUnit('tiger_assault', 221.5 * mapS, 95.5 * mapS, 'enemy'); if (eS1) eS1.frontlineSector = 'south';
+        const eS2 = this.spawnTerritoryUnit('heal', 224.5 * mapS, 92.5 * mapS, 'enemy'); if (eS2) eS2.frontlineSector = 'south';
+        const eS3 = this.spawnTerritoryUnit('wall_builder', 222.5 * mapS, 90.5 * mapS, 'enemy'); if (eS3) eS3.frontlineSector = 'south';
+
+        // Pre-seed midfield stalemate fortifications
+        const twInitCounts = (twCfgInit && twCfgInit.unitCounts) || { t34: 5, sniper: 5, tiger_assault: 3, titan_heavy: 2, bunker_builder: 3, wall_builder: 2, heal: 2, speed: 1, net: 1 };
+        if ((twInitCounts.sniper || 0) > 0) {
+          const aSnipN = this.spawnTerritoryUnit('sniper', 24.5 * mapS, 24.5 * mapS, 'player'); if (aSnipN) aSnipN.frontlineSector = 'north';
+          const eSnipN = this.spawnTerritoryUnit('sniper', 225.5 * mapS, 24.5 * mapS, 'enemy'); if (eSnipN) eSnipN.frontlineSector = 'north';
+        }
+        const laneZCenters = [
+          { sector: 'north', z: Math.round(26 * mapS) },
+          { sector: 'center', z: Math.round(60 * mapS) },
+          { sector: 'south', z: Math.round(94 * mapS) }
+        ];
+        const midBlueSlitX = Math.round(116 * mapS);
+        const midBlueWallX = Math.round(114 * mapS);
+        const midRedSlitX = Math.round(134 * mapS);
+        const midRedWallX = Math.round(136 * mapS);
+        const wallOffZ = Math.max(3, Math.round(5 * mapS));
+        for (const lc of laneZCenters) {
+          this.buildTerritoryCoverAt(midBlueSlitX, lc.z, 'player', 'pillbox_slit', true);
+          this.buildTerritoryCoverAt(midBlueWallX, lc.z - wallOffZ, 'player', 'peek_wall', true);
+          this.buildTerritoryCoverAt(midBlueWallX, lc.z + wallOffZ, 'player', 'peek_wall', true);
+          this.buildTerritoryCoverAt(midRedSlitX, lc.z, 'enemy', 'pillbox_slit', true);
+          this.buildTerritoryCoverAt(midRedWallX, lc.z - wallOffZ, 'enemy', 'peek_wall', true);
+          this.buildTerritoryCoverAt(midRedWallX, lc.z + wallOffZ, 'enemy', 'peek_wall', true);
+        }
       }
 
       this.computeBFS();
@@ -1131,15 +1197,22 @@ window.BTW = window.BTW || {};
 
     spawnTerritoryUnit(codeOrDef, x, z, team = 'player', explicitId = null) {
       let template = null;
+      let resolvedUnitKey = null;
       if (typeof codeOrDef === 'string') {
-        if (window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS && window.BTW.Data.SUPPORT_TANKS[codeOrDef]) {
+        resolvedUnitKey = codeOrDef;
+        if (codeOrDef === 'sniper' && window.BTW && window.BTW.Data && window.BTW.Data.ENEMIES && window.BTW.Data.ENEMIES['9']) {
+          template = { ...window.BTW.Data.ENEMIES['9'], role: 'sniper', range: 20.0 };
+        } else if (window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS && window.BTW.Data.SUPPORT_TANKS[codeOrDef]) {
           template = window.BTW.Data.SUPPORT_TANKS[codeOrDef];
         } else if (codeOrDef === 'heal_tank' && window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS) {
           template = window.BTW.Data.SUPPORT_TANKS.heal;
+          resolvedUnitKey = 'heal';
         } else if (codeOrDef === 'speed_booster' && window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS) {
           template = window.BTW.Data.SUPPORT_TANKS.speed;
+          resolvedUnitKey = 'speed';
         } else if (codeOrDef === 'net_launcher' && window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS) {
           template = window.BTW.Data.SUPPORT_TANKS.net;
+          resolvedUnitKey = 'net';
         } else if (window.BTW && window.BTW.Data && window.BTW.Data.BATTLE_TANKS_POOL) {
           template = window.BTW.Data.BATTLE_TANKS_POOL.find((b) => b.id === codeOrDef);
         }
@@ -1148,6 +1221,11 @@ window.BTW = window.BTW || {};
         }
       } else if (codeOrDef && typeof codeOrDef === 'object') {
         template = codeOrDef;
+        if (template.id === 'heal_tank') resolvedUnitKey = 'heal';
+        else if (template.id === 'speed_booster') resolvedUnitKey = 'speed';
+        else if (template.id === 'net_launcher') resolvedUnitKey = 'net';
+        else if (template.type === 'sniper' || template.weaponType === 'sniper_rifle') resolvedUnitKey = 'sniper';
+        else resolvedUnitKey = template.id || null;
       }
       if (!template) return null;
 
@@ -1158,6 +1236,7 @@ window.BTW = window.BTW || {};
 
       const unit = {
         id: unitId,
+        unitKey: resolvedUnitKey,
         team,
         isAlly: isAllied,
         isPlayer: false,
@@ -1166,8 +1245,9 @@ window.BTW = window.BTW || {};
         role: template.role || 'battle',
         weaponType: template.weaponType || 'cannon',
         hullStyle: template.hullStyle || 'standard',
-        frontlineSector: z < 42 ? 'north' : (z > 78 ? 'south' : 'center'),
-        frontlineLateralOffset: (Math.random() - 0.5) * 14.0,
+        frontlineSector: z < (this.rows || 120) * 0.35 ? 'north' : (z > (this.rows || 120) * 0.65 ? 'south' : 'center'),
+        frontlineLateralOffset: (Math.random() - 0.5) * 24.0 * ((this.rows || 120) / 120.0),
+        frontlineLaneZ: Math.max(8.0, Math.min((this.rows || 120) - 8.0, 8.0 + ((this.nextTerritoryUnitId * 37) % Math.max(12, Math.floor((this.rows || 120) - 16))))),
         x,
         z,
         vx: 0,
@@ -1188,6 +1268,8 @@ window.BTW = window.BTW || {};
         speed: template.speed || 3.0,
         range: template.range || 12.0,
         fireCooldown: 0.6 + Math.random() * 0.6,
+        buildCooldown: 3.0 + Math.random() * 2.5,
+        assignedCoverSpot: null,
         flash: 0,
         speedBoostTimer: 0,
         netSlowTimer: 0,
@@ -1419,120 +1501,209 @@ window.BTW = window.BTW || {};
       if (this.isCoopGuest()) return;
 
       this.territoryWaveCount = (this.territoryWaveCount || 0) + 1;
-      const maxMobile = 20; // Active mobile assault tanks per faction (stationary defenses excluded)
+      const twCfg = this.territorySetupConfig || {};
+      const twSpawnRate = Math.max(0.25, twCfg.spawnRate || 1.0);
+      const defaultUnitCounts = {
+        t34: 5,
+        sniper: 5,
+        tiger_assault: 3,
+        titan_heavy: 2,
+        bunker_builder: 3,
+        wall_builder: 2,
+        heal: 2,
+        speed: 1,
+        net: 1
+      };
+      const unitCounts = { ...defaultUnitCounts, ...(twCfg.unitCounts || {}) };
+      const totalConfiguredPerTeam = Object.values(unitCounts).reduce((sum, v) => sum + Math.max(0, Number(v) || 0), 0);
+      const maxMobile = Math.max(4, Math.round(totalConfiguredPerTeam * Math.min(1.75, Math.max(0.85, twSpawnRate))));
+      const breakthroughsEnabled = twCfg.breakthroughWaves !== false;
 
-      const battlePool = (window.BTW && window.BTW.Data && window.BTW.Data.BATTLE_TANKS_POOL) || [];
-      const supportList = (window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS)
-        ? [window.BTW.Data.SUPPORT_TANKS.heal, window.BTW.Data.SUPPORT_TANKS.speed, window.BTW.Data.SUPPORT_TANKS.net].filter(Boolean)
-        : [];
-
+      const battlePool = ((window.BTW && window.BTW.Data && window.BTW.Data.BATTLE_TANKS_POOL) || []).filter((b) => b && b.id !== 'crucio' && b.hullStyle !== 'siege_tank');
       const liveAlliedMobile = this.allies.filter(a => !a.isStationary && !a.dead);
       const liveEnemyMobile = this.enemies.filter(e => !e.isStationary && !e.dead);
 
       const assignSectorTraits = (u, zPos, sectorHint) => {
         if (!u) return;
+        const twRows = this.rows || 120;
+        const twPadZ = Math.max(6.0, 12.0 * (twRows / 120.0));
         if (sectorHint) {
           u.frontlineSector = sectorHint;
         } else if (zPos !== undefined) {
-          u.frontlineSector = zPos < 42 ? 'north' : (zPos > 78 ? 'south' : 'center');
+          u.frontlineSector = zPos < twRows * 0.35 ? 'north' : (zPos > twRows * 0.65 ? 'south' : 'center');
         } else {
           const r = Math.random();
           u.frontlineSector = r < 0.35 ? 'north' : (r > 0.65 ? 'south' : 'center');
         }
-        u.frontlineLateralOffset = (Math.random() - 0.5) * 14.0;
+        const band = u.frontlineSector === 'north'
+          ? [twPadZ, twRows * 0.34]
+          : (u.frontlineSector === 'south' ? [twRows * 0.66, twRows - twPadZ] : [twRows * 0.35, twRows * 0.65]);
+        u.frontlineLaneZ = band[0] + Math.random() * (band[1] - band[0]);
+        u.frontlineLateralOffset = (Math.random() - 0.5) * 24.0;
       };
 
-      // 1. Allied Citadel HQ Reinforcements
-      if (liveAlliedMobile.length < maxMobile) {
-        const allySpawns = (this.mapDef && this.mapDef.spawns) || [[24.5, 26.0], [24.5, 60.0], [24.5, 94.0]];
-        const numBattle = Math.min(2, maxMobile - liveAlliedMobile.length);
-        for (let i = 0; i < numBattle; i++) {
-          const sp = allySpawns[i % allySpawns.length];
-          const bDef = battlePool[Math.floor(Math.random() * battlePool.length)];
-          if (bDef) {
-            const u = this.spawnTerritoryUnit(bDef, sp[0] + (Math.random() - 0.5) * 2.0, sp[1] + (Math.random() - 0.5) * 2.0, 'player');
-            assignSectorTraits(u, sp[1]);
-            liveAlliedMobile.push(u);
+      const pickNextUnitKeyForTeam = (liveList, includeBuilders = true) => {
+        const counts = {};
+        for (const u of liveList) {
+          const k = u && u.unitKey;
+          if (k) counts[k] = (counts[k] || 0) + 1;
+        }
+        const candidates = [];
+        for (const [k, rawTarget] of Object.entries(unitCounts)) {
+          if (!includeBuilders && (k === 'bunker_builder' || k === 'wall_builder')) continue;
+          const target = Math.max(0, Number(rawTarget) || 0);
+          if (target <= 0) continue;
+          const cur = counts[k] || 0;
+          const deficit = target - cur;
+          if (deficit > 0) {
+            candidates.push({ key: k, deficit, ratio: deficit / target });
           }
         }
-        if (liveAlliedMobile.length < maxMobile && supportList.length > 0) {
-          const sDef = supportList[this.territoryWaveCount % supportList.length];
-          const sp = allySpawns[Math.floor(Math.random() * allySpawns.length)];
-          const u = this.spawnTerritoryUnit(sDef, sp[0] + (Math.random() - 0.5) * 2.0, sp[1] + (Math.random() - 0.5) * 2.0, 'player');
-          assignSectorTraits(u, sp[1]);
-          liveAlliedMobile.push(u);
-        }
-      }
+        if (candidates.length === 0) return null;
+        candidates.sort((a, b) => b.ratio - a.ratio || b.deficit - a.deficit);
+        const topPool = candidates.slice(0, Math.min(3, candidates.length));
+        return topPool[Math.floor(Math.random() * topPool.length)].key;
+      };
 
-      // 2. Active Outpost Spawns for Allied Faction
-      // Every captured outpost actively generates forward combat and support squads!
-      if (this.strongpoints) {
-        for (const sp of this.strongpoints) {
-          if (sp.owner === 'player' && liveAlliedMobile.length < maxMobile && battlePool.length > 0) {
-            const offsets = sp.spawnOffsets || [[-2.5, -2.5], [2.5, 2.5], [-2.5, 2.5], [2.5, -2.5]];
-            const off = offsets[Math.floor(Math.random() * offsets.length)];
-            const isSupport = Math.random() < 0.28 && supportList.length > 0;
-            const uDef = isSupport ? supportList[Math.floor(Math.random() * supportList.length)] : battlePool[Math.floor(Math.random() * battlePool.length)];
-            if (uDef) {
-              const u = this.spawnTerritoryUnit(uDef, sp.x + off[0], sp.z + off[1], 'player');
-              u.originOutpostId = sp.id;
-              assignSectorTraits(u, sp.z, sp.sector);
-              liveAlliedMobile.push(u);
+      const spawnFromFactories = (team, liveList) => {
+        const ownedFactories = (this.territoryHexes || []).filter((h) => h.isIndustrial && h.owner === team);
+        if (ownedFactories.length === 0) return 0;
+        if (!this.spawnCredits) this.spawnCredits = { player: 0, enemy: 0 };
+        if (!this.factorySpawnCursor) this.factorySpawnCursor = { player: 0, enemy: 0 };
+        const unitCosts = {
+          t34: 3.5,
+          sniper: 4.0,
+          tiger_assault: 5.0,
+          titan_heavy: 6.5,
+          bunker_builder: 3.5,
+          wall_builder: 3.5,
+          heal: 3.5,
+          speed: 3.5,
+          net: 3.5
+        };
+        let spawned = 0;
+        const maxPerBurst = Math.max(3, Math.round(6 * twSpawnRate));
+        for (let i = 0; i < maxPerBurst && liveList.length < maxMobile; i++) {
+          const nextKey = pickNextUnitKeyForTeam(liveList, true);
+          if (!nextKey) break;
+          const cost = unitCosts[nextKey] || 4.0;
+          if ((this.spawnCredits[team] || 0) < cost) break;
+          const fHex = ownedFactories[this.factorySpawnCursor[team] % ownedFactories.length];
+          this.factorySpawnCursor[team]++;
+          const u = this.spawnTerritoryUnit(nextKey, fHex.x + (Math.random() - 0.5) * 2.2, fHex.z + (Math.random() - 0.5) * 2.2, team);
+          if (u) {
+            this.spawnCredits[team] -= cost;
+            u.originOutpostId = fHex.id;
+            u.commanderHexId = fHex.id;
+            u.commanderId = (fHex.commander && !fHex.commander.dead) ? fHex.commander.id : null;
+            u.commanderColor = fHex.commanderColor || null;
+            assignSectorTraits(u, fHex.z, fHex.sector);
+            liveList.push(u);
+            spawned++;
+          }
+        }
+        return spawned;
+      };
+
+      const spawnHexCommandersAndBonus = (team, liveList) => {
+        const ownedFactories = (this.territoryHexes || []).filter((h) => h.isIndustrial && h.owner === team);
+        for (const fHex of ownedFactories) {
+          if (!fHex.commander || fHex.commander.dead || fHex.commander.team !== team) {
+            const cmd = this.spawnCommanderForHex(fHex, team);
+            if (cmd) {
+              assignSectorTraits(cmd, fHex.z, fHex.sector);
+              liveList.push(cmd);
+            }
+          }
+          if (fHex.bonusTankDef && liveList.length < maxMobile + 8) {
+            const bu = this.spawnTerritoryUnit(fHex.bonusTankDef, fHex.x + (Math.random() - 0.5) * 2.4, fHex.z + (Math.random() - 0.5) * 2.4, team);
+            if (bu) {
+              bu.originOutpostId = fHex.id;
+              bu.commanderHexId = fHex.id;
+              bu.commanderId = (fHex.commander && !fHex.commander.dead) ? fHex.commander.id : null;
+              bu.commanderColor = fHex.commanderColor || null;
+              assignSectorTraits(bu, fHex.z, fHex.sector);
+              liveList.push(bu);
             }
           }
         }
-      }
+      };
 
-      // 3. Enemy Citadel HQ Reinforcements
-      if (liveEnemyMobile.length < maxMobile) {
-        const enemySpawns = (this.mapDef && this.mapDef.enemySpawns) || [[225.5, 26.0], [225.5, 60.0], [225.5, 94.0]];
-        const numBattle = Math.min(2, maxMobile - liveEnemyMobile.length);
-        for (let i = 0; i < numBattle; i++) {
-          const sp = enemySpawns[i % enemySpawns.length];
-          const bDef = battlePool[Math.floor(Math.random() * battlePool.length)];
-          if (bDef) {
-            const u = this.spawnTerritoryUnit(bDef, sp[0] + (Math.random() - 0.5) * 2.0, sp[1] + (Math.random() - 0.5) * 2.0, 'enemy');
-            assignSectorTraits(u, sp[1]);
-            liveEnemyMobile.push(u);
-          }
-        }
-        if (liveEnemyMobile.length < maxMobile && supportList.length > 0) {
-          const sDef = supportList[(this.territoryWaveCount + 1) % supportList.length];
-          const sp = enemySpawns[Math.floor(Math.random() * enemySpawns.length)];
-          const u = this.spawnTerritoryUnit(sDef, sp[0] + (Math.random() - 0.5) * 2.0, sp[1] + (Math.random() - 0.5) * 2.0, 'enemy');
-          assignSectorTraits(u, sp[1]);
-          liveEnemyMobile.push(u);
-        }
-      }
+      spawnHexCommandersAndBonus('player', liveAlliedMobile);
+      spawnHexCommandersAndBonus('enemy', liveEnemyMobile);
+      spawnFromFactories('player', liveAlliedMobile);
+      spawnFromFactories('enemy', liveEnemyMobile);
 
-      // 4. Active Outpost Spawns for Hostile Faction
-      // Enemy-controlled outposts produce forward assault forces to contest midfield!
-      if (this.strongpoints) {
-        for (const sp of this.strongpoints) {
-          if (sp.owner === 'enemy' && liveEnemyMobile.length < maxMobile && battlePool.length > 0) {
-            const offsets = sp.spawnOffsets || [[-2.5, -2.5], [2.5, 2.5], [-2.5, 2.5], [2.5, -2.5]];
-            const off = offsets[Math.floor(Math.random() * offsets.length)];
-            const isSupport = Math.random() < 0.22 && supportList.length > 0;
-            const uDef = isSupport ? supportList[Math.floor(Math.random() * supportList.length)] : battlePool[Math.floor(Math.random() * battlePool.length)];
-            if (uDef) {
-              const u = this.spawnTerritoryUnit(uDef, sp.x + off[0], sp.z + off[1], 'enemy');
-              u.originOutpostId = sp.id;
-              assignSectorTraits(u, sp.z, sp.sector);
-              liveEnemyMobile.push(u);
+      // 6. Periodic Strategic Breakthrough Waves from forward owned Industrial Hexes
+      if (breakthroughsEnabled && this.territoryWaveCount % 2 === 0 && battlePool.length > 0) {
+        const launchBreakthrough = (team) => {
+          const isP = team === 'player';
+          const ownedFactories = (this.territoryHexes || []).filter((h) => h.isIndustrial && h.owner === team);
+          if (ownedFactories.length === 0) return;
+          if ((this.spawnCredits && this.spawnCredits[team] || 0) < 8.0) return;
+          this.spawnCredits[team] -= 8.0;
+          const anchor = isP
+            ? ownedFactories.sort((a, b) => b.x - a.x)[0]
+            : ownedFactories.sort((a, b) => a.x - b.x)[0];
+          const baseX = anchor.x;
+          const baseZ = anchor.z;
+          const sector = anchor.sector || 'center';
+          for (let i = 0; i < 3; i++) {
+            const bDef = battlePool[Math.floor(Math.random() * battlePool.length)];
+            if (bDef) {
+              const u = this.spawnTerritoryUnit(bDef, baseX, Math.max(10, Math.min(110, baseZ + (i - 1) * 3.0)), team);
+              if (u) {
+                u.isBreakthrough = true;
+                assignSectorTraits(u, baseZ, sector);
+              }
             }
           }
-        }
+          const spdDef = window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS && window.BTW.Data.SUPPORT_TANKS.speed;
+          if (spdDef) {
+            const su = this.spawnTerritoryUnit(spdDef, baseX - (isP ? 2.5 : -2.5), baseZ, team);
+            if (su) {
+              su.isBreakthrough = true;
+              assignSectorTraits(su, baseZ, sector);
+            }
+          }
+        };
+        if (liveAlliedMobile.length < maxMobile + 3) launchBreakthrough('player');
+        if (liveEnemyMobile.length < maxMobile + 3) launchBreakthrough('enemy');
       }
     }
 
     findBestPlayerRespawn() {
-      // Find the most forward Allied-controlled outpost (highest X)
+      const isRedSide = this.player && this.player.team === 'enemy';
+      const targetOwner = isRedSide ? 'enemy' : 'player';
+      let bestIndHex = null;
+      let bestIndX = isRedSide ? 9999 : -1;
+      let bestHex = null;
+      let bestX = isRedSide ? 9999 : -1;
+      if (this.territoryHexes && this.territoryHexes.length > 0) {
+        for (const h of this.territoryHexes) {
+          if (h.owner !== targetOwner) continue;
+          if (h.isIndustrial && (isRedSide ? h.x < bestIndX : h.x > bestIndX)) {
+            bestIndX = h.x;
+            bestIndHex = h;
+          }
+          if (h.z >= 25 && h.z <= 95 && (isRedSide ? h.x < bestX : h.x > bestX)) {
+            bestX = h.x;
+            bestHex = h;
+          }
+        }
+      }
+      if (bestIndHex) {
+        return { x: bestIndHex.x, z: bestIndHex.z, name: bestIndHex.name || 'Industrial Factory' };
+      }
+      if (bestHex) {
+        return { x: bestHex.x, z: bestHex.z, name: 'Frontline Hex' };
+      }
       let bestSP = null;
-      let maxX = -1;
+      bestX = isRedSide ? 9999 : -1;
       if (this.strongpoints) {
         for (const sp of this.strongpoints) {
-          if (sp.owner === 'player' && sp.x > maxX) {
-            maxX = sp.x;
+          if (sp.owner === targetOwner && (isRedSide ? sp.x < bestX : sp.x > bestX)) {
+            bestX = sp.x;
             bestSP = sp;
           }
         }
@@ -1546,6 +1717,15 @@ window.BTW = window.BTW || {};
           name: bestSP.name
         };
       }
+      if (isRedSide) {
+        const hqX = (this.enemyCore ? this.enemyCore.x - 4.0 : 229.5);
+        const hqZ = (this.enemyCore ? this.enemyCore.z : 60.0);
+        return {
+          x: hqX,
+          z: hqZ,
+          name: (this.enemyCore ? this.enemyCore.name : 'Enemy Citadel HQ')
+        };
+      }
       // Fallback: Allied Citadel HQ Base
       const hqX = (this.alliedCore ? this.alliedCore.x + 4.0 : 20.0);
       const hqZ = (this.alliedCore ? this.alliedCore.z : 60.0);
@@ -1557,7 +1737,7 @@ window.BTW = window.BTW || {};
     }
 
     respawnPlayerTerritory() {
-      if (!this.player) return;
+      if (!this.player || this.isSpectator) return;
       const respawnTarget = this.findBestPlayerRespawn();
       this.player.dead = false;
       this.player.downed = false;
@@ -1582,11 +1762,12 @@ window.BTW = window.BTW || {};
       const px = this.player.x;
       const pz = this.player.z;
 
-      // 1. Territory War Allied Citadel Core (HQ Base)
-      if (this.alliedCore) {
-        const dCore = Math.hypot(px - this.alliedCore.x, pz - this.alliedCore.z);
-        if (dCore <= (this.alliedCore.radius || 3.0) + 5.0) {
-          return { type: 'core', name: this.alliedCore.name || 'Allied Citadel HQ', x: this.alliedCore.x, z: this.alliedCore.z };
+      // 1. Territory War Citadel Core (HQ Base)
+      const activeCore = (this.player && this.player.team === 'enemy') ? this.enemyCore : this.alliedCore;
+      if (activeCore) {
+        const dCore = Math.hypot(px - activeCore.x, pz - activeCore.z);
+        if (dCore <= (activeCore.radius || 3.0) + 5.0) {
+          return { type: 'core', name: activeCore.name || 'Citadel HQ', x: activeCore.x, z: activeCore.z };
         }
       }
 
@@ -1633,7 +1814,7 @@ window.BTW = window.BTW || {};
 
     spawnTeammateBotAtBase(base) {
       if (!this.allies) this.allies = [];
-      const battlePool = (window.BTW && window.BTW.Data && window.BTW.Data.BATTLE_TANKS_POOL) || [];
+      const battlePool = ((window.BTW && window.BTW.Data && window.BTW.Data.BATTLE_TANKS_POOL) || []).filter((b) => b && b.id !== 'crucio' && b.hullStyle !== 'siege_tank');
       const supportPool = (window.BTW && window.BTW.Data && window.BTW.Data.SUPPORT_TANKS)
         ? [window.BTW.Data.SUPPORT_TANKS.heal, window.BTW.Data.SUPPORT_TANKS.speed, window.BTW.Data.SUPPORT_TANKS.net].filter(Boolean)
         : [];
@@ -1802,7 +1983,7 @@ window.BTW = window.BTW || {};
       const eRegen = this.getTeamBuff('enemy', 'regen');
       if (pRegen > 0) {
         const healAmt = pRegen * dt;
-        if (this.player && !this.player.dead && !this.player.downed && this.player.hp < this.player.maxHp) {
+        if (this.player && !this.isSpectator && this.player.team !== 'enemy' && !this.player.dead && !this.player.downed && this.player.hp < this.player.maxHp) {
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
         }
         if (this.allies) {
@@ -1813,21 +1994,509 @@ window.BTW = window.BTW || {};
           }
         }
       }
-      if (eRegen > 0 && this.enemies) {
+      if (eRegen > 0) {
         const healAmt = eRegen * dt;
-        for (const e of this.enemies) {
-          if (e && !e.dead && e.hp < e.maxHp) {
-            e.hp = Math.min(e.maxHp, e.hp + healAmt);
+        if (this.player && !this.isSpectator && this.player.team === 'enemy' && !this.player.dead && !this.player.downed && this.player.hp < this.player.maxHp) {
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + healAmt);
+        }
+        if (this.enemies) {
+          for (const e of this.enemies) {
+            if (e && !e.dead && e.hp < e.maxHp) {
+              e.hp = Math.min(e.maxHp, e.hp + healAmt);
+            }
           }
         }
       }
     }
 
+    initTerritoryHexGrid(outpostsMode = 'balanced') {
+      const R = 5.5;
+      const horiz = Math.sqrt(3) * R;
+      const vert = 1.5 * R;
+      this.territoryHexRadius = R;
+      this.territoryHexes = [];
+      this.territoryHexRows = [];
+      this.spawnCredits = { player: 12.0, enemy: 12.0 };
+      this.spawnCreditRate = { player: 0, enemy: 0 };
+      this.factorySpawnCursor = { player: 0, enemy: 0 };
+      const twCols = this.cols || 250;
+      const twRows = this.rows || 120;
+      const mapS = twCols / 250.0;
+      const maxXBound = twCols - 10.5;
+      const maxZBound = twRows - 8.5;
+      let rowIdx = 0;
+      for (let z = 8.5; z <= maxZBound; z += vert) {
+        const rowArr = [];
+        const xOffset = (rowIdx % 2 === 1) ? horiz * 0.5 : 0;
+        for (let x = 10.5 + xOffset; x <= maxXBound; x += horiz) {
+          let owner = 'neutral';
+          if (outpostsMode !== 'neutral') {
+            if (x < twCols * 0.42) owner = 'player';
+            else if (x > twCols * 0.58) owner = 'enemy';
+          }
+          const hex = {
+            id: `hex_${rowIdx}_${rowArr.length}`,
+            row: rowIdx,
+            col: rowArr.length,
+            x,
+            z,
+            sector: z < twRows * 0.35 ? 'north' : (z > twRows * 0.65 ? 'south' : 'center'),
+            owner,
+            capturePct: owner === 'player' ? 100 : (owner === 'enemy' ? -100 : 0),
+            isIndustrial: false,
+            factoryLevel: 1,
+            name: null,
+            blueUnits: 0,
+            redUnits: 0
+          };
+          this.territoryHexes.push(hex);
+          rowArr.push(hex);
+        }
+        this.territoryHexRows.push(rowArr);
+        rowIdx++;
+      }
+
+      // Randomly scatter Industrial Factory Hexes with the exact same count on each side (5 West, 5 East, 1 Center)
+      const industrialAnchors = [];
+      const minFacDist = Math.max(10.0, 22.0 * mapS);
+      const pickRandomHexInRange = (minX, maxX, minZ, maxZ, minDist = minFacDist) => {
+        const candidates = this.territoryHexes.filter((h) => {
+          if (h.x < minX || h.x > maxX || h.z < minZ || h.z > maxZ) return false;
+          return !industrialAnchors.some((a) => Math.hypot(a.x - h.x, a.z - h.z) < minDist);
+        });
+        if (candidates.length === 0) return null;
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      };
+
+      const addRandomFactory = (minX, maxX, minZ, maxZ, name, homeOwner) => {
+        const picked = pickRandomHexInRange(minX, maxX, minZ, maxZ, minFacDist) || pickRandomHexInRange(minX, maxX, minZ, maxZ, minFacDist * 0.55);
+        if (picked) {
+          industrialAnchors.push({ x: picked.x, z: picked.z, name, homeOwner });
+        }
+      };
+
+      // 1 Home Foundry per side + 4 random scattered factories on each side + 1 random center factory
+      addRandomFactory(20 * mapS, 46 * mapS, 16 * mapS, 104 * mapS, 'West Home Foundry', 'player');
+      for (let i = 1; i <= 4; i++) {
+        addRandomFactory(48 * mapS, 114 * mapS, 16 * mapS, 104 * mapS, `West Sector Works ${i}`, null);
+      }
+      addRandomFactory(204 * mapS, 230 * mapS, 16 * mapS, 104 * mapS, 'East Home Foundry', 'enemy');
+      for (let i = 1; i <= 4; i++) {
+        addRandomFactory(136 * mapS, 202 * mapS, 16 * mapS, 104 * mapS, `East Sector Works ${i}`, null);
+      }
+      addRandomFactory(118 * mapS, 132 * mapS, 16 * mapS, 104 * mapS, 'Central Arsenal', null);
+      const commanderPalette = [
+        '#f59e0b', '#10b981', '#a855f7', '#ec4899', '#14b8a6',
+        '#eab308', '#f97316', '#84cc16', '#d946ef', '#c084fc', '#2dd4bf'
+      ];
+      const campaignPool = (window.BTW && window.BTW.Data && window.BTW.Data.TANKS)
+        ? window.BTW.Data.TANKS.filter((t) => t && !t.isPremium && t.weaponType !== 'bulldozer_blade' && t.id !== 'crucio')
+        : [];
+      let indIdx = 0;
+      for (const anc of industrialAnchors) {
+        const h = this.getTerritoryHexAt(anc.x, anc.z);
+        if (h) {
+          h.isIndustrial = true;
+          h.factoryLevel = 1;
+          h.name = anc.name;
+          h.commanderColor = commanderPalette[indIdx % commanderPalette.length];
+          h.commander = null;
+          if (campaignPool.length > 0) {
+            const pick = campaignPool[Math.floor(Math.random() * campaignPool.length)];
+            h.bonusTankDef = {
+              id: `camp_${pick.id}`,
+              name: pick.name,
+              role: 'battle',
+              weaponType: pick.weaponType || 'cannon',
+              hullStyle: pick.hullStyle || 'standard',
+              hullColor: pick.hullColor,
+              trimColor: pick.trimColor,
+              turretColor: pick.turretColor,
+              hp: Math.round((pick.baseHp || 120) * 1.4),
+              maxHp: Math.round((pick.baseHp || 120) * 1.4),
+              damage: pick.baseDamage || 28,
+              fireRate: pick.baseFireRate || 1.4,
+              speed: pick.baseSpeed || 3.4,
+              range: 13.5,
+              useCamo: !!pick.useCamo
+            };
+          }
+          if (anc.homeOwner) {
+            h.owner = anc.homeOwner;
+            h.capturePct = anc.homeOwner === 'player' ? 100 : -100;
+            this.spawnCommanderForHex(h, anc.homeOwner);
+          }
+          indIdx++;
+        }
+      }
+
+      this.blueHexCount = this.territoryHexes.filter((h) => h.owner === 'player').length;
+      this.redHexCount = this.territoryHexes.filter((h) => h.owner === 'enemy').length;
+      this.neutralHexCount = this.territoryHexes.length - this.blueHexCount - this.redHexCount;
+      this.totalHexCount = this.territoryHexes.length;
+    }
+
+    spawnCommanderForHex(h, team) {
+      if (!h || !h.isIndustrial) return null;
+      const col = h.commanderColor || '#f59e0b';
+      const cmdDef = {
+        id: `cmd_${h.id}`,
+        name: `${h.name || 'Sector'} Commander`,
+        role: 'battle',
+        weaponType: 'triple_cannon',
+        hullStyle: 'standard',
+        hullColor: col,
+        trimColor: '#1e293b',
+        turretColor: col,
+        hp: 420,
+        maxHp: 420,
+        damage: 28,
+        fireRate: 1.25,
+        speed: 3.1,
+        range: 14.5,
+        scale: 1.18
+      };
+      const cmd = this.spawnTerritoryUnit(cmdDef, h.x + (Math.random() - 0.5) * 1.5, h.z + (Math.random() - 0.5) * 1.5, team);
+      if (cmd) {
+        cmd.isCommander = true;
+        cmd.commanderHexId = h.id;
+        cmd.commanderId = cmd.id;
+        cmd.commanderColor = col;
+        cmd.orderTimer = 0.4;
+        cmd.currentOrder = {
+          type: 'ATTACK_FRONT',
+          targetX: this.getSectorFrontlineX(h.sector),
+          targetZ: h.z,
+          targetUnit: null
+        };
+        h.commander = cmd;
+        const pool = team === 'player' ? (this.allies || []) : (this.enemies || []);
+        for (const u of pool) {
+          if (u && !u.dead && u.commanderHexId === h.id) {
+            u.commanderId = cmd.id;
+            u.commanderColor = col;
+          }
+        }
+        this.addTextPopup(h.x, h.z, `★ ${h.name ? h.name.toUpperCase() : 'HEX'} COMMANDER!`, col);
+      }
+      return cmd;
+    }
+
+    updateTerritoryCommanderOrders(cmd, dt, friends, foes) {
+      if (!cmd || cmd.dead || !this.territoryHexes) return;
+      cmd.orderTimer = (cmd.orderTimer || 0) - dt;
+      if (cmd.orderTimer > 0 && cmd.currentOrder) return;
+      cmd.orderTimer = 1.6 + Math.random() * 0.6;
+
+      const isAllied = cmd.team === 'player';
+      const homeHex = this.territoryHexes.find((h) => h.id === cmd.commanderHexId) || null;
+      const subordinates = friends.filter((f) => f && !f.dead && f.commanderHexId === cmd.commanderHexId && f !== cmd);
+      const prevType = cmd.currentOrder ? cmd.currentOrder.type : null;
+      let nextOrder = null;
+
+      // 1. DEFEND_FACTORY: Home Industrial Hex is under threat
+      if (homeHex) {
+        const homeThreat = (isAllied ? homeHex.redUnits > 0 : homeHex.blueUnits > 0) || Math.abs(homeHex.capturePct) < 80;
+        const foeNearHome = foes.some((f) => Math.hypot(f.x - homeHex.x, f.z - homeHex.z) <= 18.0);
+        if (homeHex.owner !== cmd.team || homeThreat || foeNearHome) {
+          nextOrder = {
+            type: 'DEFEND_FACTORY',
+            targetX: homeHex.x,
+            targetZ: homeHex.z,
+            targetUnit: null
+          };
+        }
+      }
+
+      // 2. REGROUP: Commander critically damaged while foes are close
+      if (!nextOrder && cmd.hp < cmd.maxHp * 0.35 && subordinates.length >= 1) {
+        const frontX = this.getSectorFrontlineX(cmd.frontlineSector);
+        const dir = isAllied ? 1 : -1;
+        nextOrder = {
+          type: 'REGROUP',
+          targetX: Math.max(18, Math.min(232, frontX - dir * 10.0)),
+          targetZ: cmd.z,
+          targetUnit: null
+        };
+      }
+
+      // 3. FOCUS_TARGET: High-value hostile Commander / Titan / Sniper nearby
+      if (!nextOrder) {
+        let priorityFoe = null;
+        let bestVal = -1;
+        for (const f of foes) {
+          const d = Math.hypot(f.x - cmd.x, f.z - cmd.z);
+          if (d > 24.0) continue;
+          const val = (f.isCommander ? 50 : 0) + (f.unitKey === 'titan_heavy' ? 30 : 0) + (f.unitKey === 'sniper' ? 25 : 0) + (24.0 - d);
+          if (val > bestVal) {
+            bestVal = val;
+            priorityFoe = f;
+          }
+        }
+        if (priorityFoe) {
+          nextOrder = {
+            type: 'FOCUS_TARGET',
+            targetX: priorityFoe.x,
+            targetZ: priorityFoe.z,
+            targetUnit: priorityFoe
+          };
+        }
+      }
+
+      // 4. CAPTURE_INDUSTRIAL: Push for nearest unowned Industrial Hex
+      if (!nextOrder) {
+        let bestInd = null;
+        let bestD = 70.0;
+        for (const h of this.territoryHexes) {
+          if (!h.isIndustrial || h.owner === cmd.team) continue;
+          const d = Math.hypot(h.x - cmd.x, h.z - cmd.z);
+          if (d < bestD) {
+            bestD = d;
+            bestInd = h;
+          }
+        }
+        if (bestInd) {
+          nextOrder = {
+            type: 'CAPTURE_INDUSTRIAL',
+            targetX: bestInd.x,
+            targetZ: bestInd.z,
+            targetUnit: null
+          };
+        }
+      }
+
+      // 5. SIEGE_CITADEL: Coordinated push on Enemy Citadel when deep in enemy territory
+      if (!nextOrder) {
+        const enemyCitadel = isAllied ? this.enemyCore : this.alliedCore;
+        const twColsC = this.cols || 250;
+        if (enemyCitadel && subordinates.length >= 3 && (isAllied ? cmd.x > twColsC * 0.66 : cmd.x < twColsC * 0.34)) {
+          nextOrder = {
+            type: 'SIEGE_CITADEL',
+            targetX: enemyCitadel.x,
+            targetZ: enemyCitadel.z,
+            targetUnit: null
+          };
+        }
+      }
+
+      // 6. ATTACK_FRONT: Advance along sector frontline
+      if (!nextOrder) {
+        const frontX = this.getSectorFrontlineX(cmd.frontlineSector);
+        nextOrder = {
+          type: 'ATTACK_FRONT',
+          targetX: frontX,
+          targetZ: cmd.frontlineLaneZ || cmd.z,
+          targetUnit: null
+        };
+      }
+
+      cmd.currentOrder = nextOrder;
+      if (prevType !== nextOrder.type) {
+        const labels = {
+          DEFEND_FACTORY: '🛡️ DEFEND FACTORY!',
+          REGROUP: '🔄 SQUAD REGROUP!',
+          FOCUS_TARGET: '🎯 FOCUS TARGET!',
+          CAPTURE_INDUSTRIAL: '🏭 TAKE FACTORY!',
+          SIEGE_CITADEL: '🏰 SIEGE CITADEL!',
+          ATTACK_FRONT: '⚔️ ADVANCE LINE!'
+        };
+        this.addTextPopup(cmd.x, cmd.z - 0.8, labels[nextOrder.type] || '⚔️ ORDERS!', cmd.commanderColor || '#fbbf24');
+      }
+
+      // Single-tank individual dispatch orders
+      const idleSubs = subordinates.filter((u) => u && !u.dead && (!u.commanderDirectOrder || u.commanderDirectOrder.timer <= 0));
+      if (idleSubs.length > 0) {
+        // A. Dispatch 1 Sniper to hold a forward bunker/cover vantage
+        const sniperSub = idleSubs.find((u) => u.role === 'sniper' || u.weaponType === 'sniper_rifle');
+        if (sniperSub && this.coverSpots && this.coverSpots.length > 0) {
+          const spot = this.coverSpots.find((cs) => cs.team === cmd.team && !cs.occupant && Math.hypot(cs.hideX - cmd.x, cs.hideZ - cmd.z) <= 32.0);
+          if (spot) {
+            sniperSub.commanderDirectOrder = { type: 'HOLD_VANTAGE', targetX: spot.hideX, targetZ: spot.hideZ, timer: 10.0 };
+            this.addTextPopup(sniperSub.x, sniperSub.z - 0.6, '📍 HOLD VANTAGE!', cmd.commanderColor || '#34d399');
+          }
+        }
+
+        // B. Dispatch 1 Engineer to fortify the squad's current objective or home factory
+        const engSub = idleSubs.find((u) => u.role === 'support_builder' && !u.commanderDirectOrder);
+        if (engSub) {
+          const fx = nextOrder.type === 'DEFEND_FACTORY' && homeHex ? homeHex.x : nextOrder.targetX;
+          const fz = nextOrder.type === 'DEFEND_FACTORY' && homeHex ? homeHex.z : nextOrder.targetZ;
+          engSub.commanderDirectOrder = { type: 'FORTIFY_POINT', targetX: fx, targetZ: fz, timer: 9.0 };
+          this.addTextPopup(engSub.x, engSub.z - 0.6, '📍 FORTIFY POINT!', cmd.commanderColor || '#fbbf24');
+        }
+
+        // C. Dispatch 1 battle tank to intercept a flanking enemy
+        const interceptSub = idleSubs.find((u) => u.role === 'battle' && !u.commanderDirectOrder);
+        if (interceptSub) {
+          const flanker = foes.find((f) => {
+            const d = Math.hypot(f.x - cmd.x, f.z - cmd.z);
+            return d >= 10.0 && d <= 28.0 && !subordinates.some((s) => s.commanderDirectOrder && s.commanderDirectOrder.targetUnit === f);
+          });
+          if (flanker) {
+            interceptSub.commanderDirectOrder = { type: 'INTERCEPT', targetX: flanker.x, targetZ: flanker.z, targetUnit: flanker, timer: 7.0 };
+            this.addTextPopup(interceptSub.x, interceptSub.z - 0.6, '📍 INTERCEPT!', cmd.commanderColor || '#f97316');
+          }
+        }
+
+        // D. Dispatch 1 battle/fast tank to capture an unclaimed hex nearby
+        const capSub = idleSubs.find((u) => u.role === 'battle' && !u.commanderDirectOrder);
+        if (capSub) {
+          const freeHex = this.territoryHexes.find((h) => {
+            if (h.owner === cmd.team) return false;
+            const d = Math.hypot(h.x - cmd.x, h.z - cmd.z);
+            return d >= 8.0 && d <= 36.0 && !subordinates.some((s) => s.commanderDirectOrder && Math.hypot(s.commanderDirectOrder.targetX - h.x, s.commanderDirectOrder.targetZ - h.z) < 2.0);
+          });
+          if (freeHex) {
+            capSub.commanderDirectOrder = { type: 'GOTO_HEX', targetX: freeHex.x, targetZ: freeHex.z, timer: 8.0 };
+            this.addTextPopup(capSub.x, capSub.z - 0.6, '📍 CAPTURE HEX!', cmd.commanderColor || '#38bdf8');
+          }
+        }
+      }
+    }
+
+    upgradeIndustrialHex(team, hexId) {
+      if (!this.territoryHexes || !this.teamPoints) return false;
+      const h = this.territoryHexes.find((hx) => hx.id === hexId);
+      if (!h || !h.isIndustrial || h.owner !== team) return false;
+      const curLvl = h.factoryLevel || 1;
+      if (curLvl >= 3) return false;
+      const cost = curLvl === 1 ? 45 : 90;
+      if ((this.teamPoints[team] || 0) < cost) return false;
+      this.teamPoints[team] -= cost;
+      h.factoryLevel = curLvl + 1;
+      this.addTextPopup(h.x, h.z, `🏭 ${h.name ? h.name.toUpperCase() : 'FACTORY'} LV.${h.factoryLevel}!`, '#fbbf24');
+      this.addParticles(h.x, 0.5, h.z, 20, '#fbbf24', 5.0, 0.18, 8, 0.9);
+      return true;
+    }
+
+    getTerritoryHexAt(x, z) {
+      if (!this.territoryHexRows || this.territoryHexRows.length === 0) return null;
+      const R = this.territoryHexRadius || 5.5;
+      const horiz = Math.sqrt(3) * R;
+      const vert = 1.5 * R;
+      const approxRow = Math.max(0, Math.min(this.territoryHexRows.length - 1, Math.round((z - 9.0) / vert)));
+      let best = null;
+      let bestD2 = (R * 1.15) * (R * 1.15);
+      for (let r = Math.max(0, approxRow - 1); r <= Math.min(this.territoryHexRows.length - 1, approxRow + 1); r++) {
+        const rowArr = this.territoryHexRows[r];
+        if (!rowArr || rowArr.length === 0) continue;
+        const xOffset = (r % 2 === 1) ? horiz * 0.5 : 0;
+        const approxCol = Math.max(0, Math.min(rowArr.length - 1, Math.round((x - (11.0 + xOffset)) / horiz)));
+        for (let c = Math.max(0, approxCol - 1); c <= Math.min(rowArr.length - 1, approxCol + 1); c++) {
+          const h = rowArr[c];
+          const dx = h.x - x;
+          const dz = h.z - z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            best = h;
+          }
+        }
+      }
+      return best;
+    }
+
     updateStrongpoints(dt) {
-      if (!this.isTerritory || !this.strongpoints) return;
-      const alliesList = [this.player, ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter(t => t && !t.dead && !t.downed);
-      const enemiesList = (this.enemies || []).filter(t => t && !t.dead);
-      const battlePool = (window.BTW && window.BTW.Data && window.BTW.Data.BATTLE_TANKS_POOL) || [];
+      if (!this.isTerritory) return;
+      const playerIsRed = !!(this.player && !this.isSpectator && this.player.team === 'enemy');
+      const playerIsBlue = !!(this.player && !this.isSpectator && this.player.team !== 'enemy');
+      const alliesList = [...(playerIsBlue ? [this.player] : []), ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter(t => t && !t.dead && !t.downed);
+      const enemiesList = [...(playerIsRed ? [this.player] : []), ...(this.enemies || [])].filter(t => t && !t.dead && !t.downed);
+      const battlePool = ((window.BTW && window.BTW.Data && window.BTW.Data.BATTLE_TANKS_POOL) || []).filter((b) => b && b.id !== 'crucio' && b.hullStyle !== 'siege_tank');
+
+      if (!this.teamPoints) this.teamPoints = { player: 0, enemy: 0 };
+
+      if (this.territoryHexes && this.territoryHexes.length > 0) {
+        for (const h of this.territoryHexes) {
+          h.blueUnits = 0;
+          h.redUnits = 0;
+        }
+        for (const a of alliesList) {
+          if (a.isStationary) continue;
+          const hx = this.getTerritoryHexAt(a.x, a.z);
+          if (hx) hx.blueUnits++;
+        }
+        for (const e of enemiesList) {
+          if (e.isStationary) continue;
+          const hx = this.getTerritoryHexAt(e.x, e.z);
+          if (hx) hx.redUnits++;
+        }
+        let blueCount = 0;
+        let redCount = 0;
+        let neutralCount = 0;
+        let blueIndRate = 0;
+        let redIndRate = 0;
+        let blueRegCount = 0;
+        let redRegCount = 0;
+        for (const h of this.territoryHexes) {
+          const net = h.blueUnits - h.redUnits;
+          if (net > 0) {
+            h.capturePct = Math.min(100, h.capturePct + dt * 55 * net);
+            if (h.capturePct >= 100 && h.owner !== 'player') {
+              h.owner = 'player';
+              this.teamPoints.player += h.isIndustrial ? 10 : 2;
+              if (h.isIndustrial) {
+                this.addTextPopup(h.x, h.z, `🏭 ${h.name ? h.name.toUpperCase() : 'FACTORY'} CAPTURED!`, '#38bdf8');
+                if (!h.commander || h.commander.dead || h.commander.team !== 'player') {
+                  this.spawnCommanderForHex(h, 'player');
+                }
+              }
+            }
+          } else if (net < 0) {
+            h.capturePct = Math.max(-100, h.capturePct + dt * 55 * net);
+            if (h.capturePct <= -100 && h.owner !== 'enemy') {
+              h.owner = 'enemy';
+              this.teamPoints.enemy += h.isIndustrial ? 10 : 2;
+              if (h.isIndustrial) {
+                this.addTextPopup(h.x, h.z, `🏭 ${h.name ? h.name.toUpperCase() : 'FACTORY'} LOST!`, '#f87171');
+                if (!h.commander || h.commander.dead || h.commander.team !== 'enemy') {
+                  this.spawnCommanderForHex(h, 'enemy');
+                }
+              }
+            }
+          }
+          if (h.owner === 'player') {
+            blueCount++;
+            if (h.isIndustrial) {
+              const lvl = h.factoryLevel || 1;
+              blueIndRate += 1.0 * (1.0 + 0.6 * (lvl - 1));
+            } else {
+              blueRegCount++;
+            }
+          } else if (h.owner === 'enemy') {
+            redCount++;
+            if (h.isIndustrial) {
+              const lvl = h.factoryLevel || 1;
+              redIndRate += 1.0 * (1.0 + 0.6 * (lvl - 1));
+            } else {
+              redRegCount++;
+            }
+          } else {
+            neutralCount++;
+          }
+        }
+        this.blueHexCount = blueCount;
+        this.redHexCount = redCount;
+        this.neutralHexCount = neutralCount;
+        this.totalHexCount = this.territoryHexes.length;
+
+        const twSpawnRate = Math.max(0.25, (this.territorySetupConfig && this.territorySetupConfig.spawnRate) || 1.0);
+        if (!this.spawnCredits) this.spawnCredits = { player: 0, enemy: 0 };
+        const blueCreditRate = (blueIndRate + blueRegCount * 0.05) * twSpawnRate;
+        const redCreditRate = (redIndRate + redRegCount * 0.05) * twSpawnRate;
+        this.spawnCredits.player += blueCreditRate * dt;
+        this.spawnCredits.enemy += redCreditRate * dt;
+        this.spawnCreditRate = { player: blueCreditRate, enemy: redCreditRate };
+
+        const playerRate = (this.alliedCore && this.alliedCore.hp > 0 ? 0.5 : 0) + blueCount * 0.08;
+        const enemyRate = (this.enemyCore && this.enemyCore.hp > 0 ? 0.5 : 0) + redCount * 0.08;
+        this.teamPoints.player += playerRate * dt;
+        this.teamPoints.enemy += enemyRate * dt;
+        this.teamPointsRate = { player: playerRate, enemy: enemyRate };
+        return;
+      }
+
+      if (!this.strongpoints) return;
 
       // Continuous Command Point Generation based on captured outposts
       let heldByPlayer = 0;
@@ -1855,8 +2524,8 @@ window.BTW = window.BTW || {};
           if (Math.hypot(e.x - sp.x, e.z - sp.z) <= sp.radius) enemyCount++;
         }
 
-        if (allyCount > 0 && enemyCount === 0) {
-          sp.capturePct = Math.min(100, (sp.capturePct || 0) + dt * 25);
+        if (allyCount >= 2 && enemyCount === 0) {
+          sp.capturePct = Math.min(100, (sp.capturePct || 0) + dt * 7);
           if (sp.capturePct >= 100 && sp.owner !== 'player') {
             sp.owner = 'player';
             this.teamPoints.player += 40; // Capture bonus points!
@@ -1877,8 +2546,8 @@ window.BTW = window.BTW || {};
               }
             }
           }
-        } else if (enemyCount > 0 && allyCount === 0) {
-          sp.capturePct = Math.max(-100, (sp.capturePct || 0) - dt * 25);
+        } else if (enemyCount >= 2 && allyCount === 0) {
+          sp.capturePct = Math.max(-100, (sp.capturePct || 0) - dt * 7);
           if (sp.capturePct <= -100 && sp.owner !== 'enemy') {
             sp.owner = 'enemy';
             this.teamPoints.enemy += 40; // Hostile capture bonus points!
@@ -1911,23 +2580,39 @@ window.BTW = window.BTW || {};
       if (tank.recoil > 0) tank.recoil = Math.max(0, tank.recoil - dt * 5.5);
       if (tank.fireCooldown > 0) {
         const teamFR = this.getTeamBuff ? this.getTeamBuff(tank, 'fireRateMult') : 1.0;
-        const coolMult = (tank.speedBoostTimer > 0 ? 1.3 : 1.0) * ((tank.netSlowTimer > 0 || tank.netStuckTimer > 0) ? 0.5 : 1.0) * teamFR;
+        const coverFR = tank.inCoverBuff ? 1.5 : 1.0;
+        const coolMult = (tank.speedBoostTimer > 0 ? 1.3 : 1.0) * ((tank.netSlowTimer > 0 || tank.netStuckTimer > 0) ? 0.5 : 1.0) * teamFR * coverFR;
         tank.fireCooldown = Math.max(0, tank.fireCooldown - dt * coolMult);
       }
 
       const isAllied = tank.team === 'player';
-      const alliesList = [this.player, ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter((t) => t && !t.dead && !t.downed);
-      const enemyList = (this.enemies || []).filter((t) => t && !t.dead);
+      const playerIsRed = !!(this.player && !this.isSpectator && this.player.team === 'enemy');
+      const playerIsBlue = !!(this.player && !this.isSpectator && this.player.team !== 'enemy');
+      const alliesList = [...(playerIsBlue ? [this.player] : []), ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter((t) => t && !t.dead && !t.downed);
+      const enemyList = [...(playerIsRed ? [this.player] : []), ...(this.enemies || [])].filter((t) => t && !t.dead && !t.downed);
 
       const friends = isAllied ? alliesList : enemyList;
       const foes = isAllied ? enemyList : alliesList;
       const enemyCitadel = isAllied ? this.enemyCore : this.alliedCore;
+
+      if (this.isTerritory && tank.isCommander) {
+        this.updateTerritoryCommanderOrders(tank, dt, friends, foes);
+      }
+
+      if (tank.commanderDirectOrder) {
+        tank.commanderDirectOrder.timer -= dt;
+        const dOrd = tank.commanderDirectOrder;
+        if (dOrd.timer <= 0 || (dOrd.type === 'INTERCEPT' && (!dOrd.targetUnit || dOrd.targetUnit.dead)) || (dOrd.type !== 'INTERCEPT' && Math.hypot(dOrd.targetX - tank.x, dOrd.targetZ - tank.z) < 2.2)) {
+          tank.commanderDirectOrder = null;
+        }
+      }
 
       const role = tank.role || 'battle';
 
       let targetPos = null;
       let shouldFire = false;
       let aimPos = null;
+      let aimTarget = null;
 
       if (tank.isStationary) {
         // 1. Heavy Siege Artillery Battery
@@ -2121,6 +2806,52 @@ window.BTW = window.BTW || {};
         } else {
           targetPos = enemyCitadel ? { x: enemyCitadel.x, z: Math.max(10.0, Math.min(110.0, enemyCitadel.z + latOff)) } : null;
         }
+      } else if (role === 'support_builder') {
+        // 3B. COVER ENGINEER: Advances near the frontline and builds firing-slit bunkers or peek walls
+        if (tank.buildCooldown === undefined) tank.buildCooldown = 3.5;
+        tank.buildCooldown = Math.max(0, tank.buildCooldown - dt);
+
+        let nearestFoe = null;
+        let minFoeD = 999;
+        for (const foe of foes) {
+          const d = Math.hypot(foe.x - tank.x, foe.z - tank.z);
+          if (d < minFoeD) { minFoeD = d; nearestFoe = foe; }
+        }
+        if (nearestFoe && minFoeD <= 12.0) {
+          aimPos = { x: nearestFoe.x, z: nearestFoe.z };
+          if (tank.fireCooldown <= 0) shouldFire = true;
+        }
+
+        const dir = isAllied ? 1 : -1;
+        const sector = tank.frontlineSector || (tank.z < 42 ? 'north' : (tank.z > 78 ? 'south' : 'center'));
+        const frontX = this.getSectorFrontlineX(sector);
+        const nearFrontline = Math.abs(tank.x - frontX) <= 18.0 || minFoeD <= 18.0;
+
+        let hasNearbyCover = false;
+        if (this.coverSpots) {
+          for (const cs of this.coverSpots) {
+            if (cs.team === tank.team && Math.hypot(cs.hideX - tank.x, cs.hideZ - tank.z) < 3.6) {
+              hasNearbyCover = true;
+              break;
+            }
+          }
+        }
+        const teamCoverCount = (this.coverSpots || []).filter((cs) => cs.team === tank.team).length;
+        if (nearFrontline && tank.buildCooldown <= 0 && !hasNearbyCover && teamCoverCount < 70 && minFoeD >= 4.5) {
+          if (this.buildTerritoryCover(tank)) {
+            tank.buildCooldown = 2.5;
+          } else {
+            tank.buildCooldown = 0.9;
+          }
+        }
+
+        const laneZ = tank.frontlineLaneZ || ((sector === 'north' ? 26.0 : (sector === 'south' ? 94.0 : 60.0)) + (tank.frontlineLateralOffset || 0));
+        if (nearestFoe && minFoeD < 4.5) {
+          const backAng = Math.atan2(tank.z - nearestFoe.z, tank.x - nearestFoe.x);
+          targetPos = { x: tank.x + Math.cos(backAng) * 4.0, z: tank.z + Math.sin(backAng) * 4.0 };
+        } else {
+          targetPos = { x: frontX - dir * 2.5, z: Math.max(12.0, Math.min(108.0, laneZ)) };
+        }
       } else {
         // 4. BATTLE TANK: Assault enemy armor, contest outposts, and bombard the Citadel Core!
         let nearestFoe = null;
@@ -2136,18 +2867,34 @@ window.BTW = window.BTW || {};
 
         if (nearestFoe) {
           aimPos = { x: nearestFoe.x, z: nearestFoe.z };
-          shouldFire = true;
-          // Maneuver into optimal combat distance (6.0 - 11.0 tiles)
-          if (minD > 10.0) {
-            targetPos = { x: nearestFoe.x, z: nearestFoe.z };
-          } else if (minD >= 5.0) {
-            // Strafe / flank maneuver while keeping cannons locked on target
-            const strafeAngle = Math.atan2(tank.z - nearestFoe.z, tank.x - nearestFoe.x) + 0.65;
-            targetPos = { x: nearestFoe.x + Math.cos(strafeAngle) * 7.5, z: nearestFoe.z + Math.sin(strafeAngle) * 7.5 };
+          aimTarget = nearestFoe;
+          shouldFire = !this.isTerritory || this.hasLineOfSight(tank.x, tank.z, nearestFoe.x, nearestFoe.z, false, tank.team);
+          if (this.isTerritory && !tank.isBreakthrough) {
+            const sector = tank.frontlineSector || (tank.z < 42 ? 'north' : (tank.z > 78 ? 'south' : 'center'));
+            const frontX = this.getSectorFrontlineX(sector);
+            const dir = isAllied ? 1 : -1;
+            const laneZ = Math.max(12.0, Math.min(108.0, tank.frontlineLaneZ || tank.z));
+            const lineX = frontX - dir * 2.0;
+            if (minD < 8.5) {
+              const backAngle = Math.atan2(tank.z - nearestFoe.z, tank.x - nearestFoe.x);
+              targetPos = { x: tank.x + Math.cos(backAngle) * 4.5, z: laneZ * 0.6 + (tank.z + Math.sin(backAngle) * 4.5) * 0.4 };
+            } else {
+              targetPos = {
+                x: minD > 15.0 ? (lineX * 0.6 + nearestFoe.x * 0.4) : lineX,
+                z: laneZ * 0.72 + nearestFoe.z * 0.28
+              };
+            }
           } else {
-            // Reverse slightly to maintain optimal firing distance
-            const backAngle = Math.atan2(tank.z - nearestFoe.z, tank.x - nearestFoe.x);
-            targetPos = { x: tank.x + Math.cos(backAngle) * 4.0, z: tank.z + Math.sin(backAngle) * 4.0 };
+            // Cautious standoff distance
+            if (minD > 14.5) {
+              targetPos = { x: nearestFoe.x, z: nearestFoe.z };
+            } else if (minD >= 9.5) {
+              const strafeAngle = Math.atan2(tank.z - nearestFoe.z, tank.x - nearestFoe.x) + 0.45 * (tank.aiStrafeDir || 1);
+              targetPos = { x: nearestFoe.x + Math.cos(strafeAngle) * 12.0, z: nearestFoe.z + Math.sin(strafeAngle) * 12.0 };
+            } else {
+              const backAngle = Math.atan2(tank.z - nearestFoe.z, tank.x - nearestFoe.x);
+              targetPos = { x: tank.x + Math.cos(backAngle) * 5.0, z: tank.z + Math.sin(backAngle) * 5.0 };
+            }
           }
         } else {
           // Sector-Aware Objective Targeting!
@@ -2156,6 +2903,96 @@ window.BTW = window.BTW || {};
           const assignedSector = tank.frontlineSector || (tank.z < 42 ? 'north' : (tank.z > 78 ? 'south' : 'center'));
           const latOff = tank.frontlineLateralOffset || 0;
 
+          const assignedCmd = (this.isTerritory && tank.commanderHexId)
+            ? friends.find((f) => f && !f.dead && (f.id === tank.commanderId || (f.isCommander && f.commanderHexId === tank.commanderHexId)))
+            : null;
+          const cmdOrder = assignedCmd && assignedCmd.currentOrder ? assignedCmd.currentOrder : null;
+
+          if (tank.commanderDirectOrder) {
+            const dOrd = tank.commanderDirectOrder;
+            targetPos = (dOrd.type === 'INTERCEPT' && dOrd.targetUnit && !dOrd.targetUnit.dead)
+              ? { x: dOrd.targetUnit.x, z: dOrd.targetUnit.z }
+              : { x: dOrd.targetX, z: dOrd.targetZ };
+          }
+
+          if (cmdOrder && cmdOrder.type === 'FOCUS_TARGET' && cmdOrder.targetUnit && !cmdOrder.targetUnit.dead && Math.hypot(cmdOrder.targetUnit.x - tank.x, cmdOrder.targetUnit.z - tank.z) <= 24.0) {
+            aimPos = { x: cmdOrder.targetUnit.x, z: cmdOrder.targetUnit.z };
+            aimTarget = cmdOrder.targetUnit;
+            shouldFire = this.hasLineOfSight(tank.x, tank.z, cmdOrder.targetUnit.x, cmdOrder.targetUnit.z, false, tank.team);
+          }
+
+          if (targetPos) {
+            // Single-tank direct order active
+          } else if (this.isTerritory && this.territoryHexes && this.territoryHexes.length > 0) {
+            const frontX = this.getSectorFrontlineX(assignedSector);
+            const dir = isAllied ? 1 : -1;
+            const laneZ = Math.max(12.0, Math.min(108.0, tank.frontlineLaneZ || (assignedSector === 'north' ? 26.0 : (assignedSector === 'south' ? 94.0 : 60.0))));
+
+            if (cmdOrder && (cmdOrder.type === 'DEFEND_FACTORY' || cmdOrder.type === 'REGROUP' || cmdOrder.type === 'SIEGE_CITADEL')) {
+              targetPos = { x: cmdOrder.targetX, z: Math.max(12.0, Math.min(108.0, cmdOrder.targetZ * 0.75 + laneZ * 0.25)) };
+            } else if (cmdOrder && cmdOrder.type === 'CAPTURE_INDUSTRIAL') {
+              targetPos = { x: cmdOrder.targetX, z: cmdOrder.targetZ };
+            } else {
+
+            // 1. Check nearby free uncaptured hexes & Industrial Factory Hexes (cap Industrial saturation at 3 friendlies)
+            let bestInd = null;
+            let bestIndDist = Infinity;
+            let bestFreeNear = null;
+            let bestFreeDist = Infinity;
+            for (const h of this.territoryHexes) {
+              if (h.isIndustrial) {
+                const threatened = (h.owner === tank.team) && ((isAllied ? h.redUnits > 0 : h.blueUnits > 0) || Math.abs(h.capturePct) < 75);
+                if (h.owner !== tank.team || threatened) {
+                  const friendlyOnInd = isAllied ? (h.blueUnits || 0) : (h.redUnits || 0);
+                  const dReal = Math.hypot(h.x - tank.x, h.z - tank.z);
+                  if (friendlyOnInd >= 3 && dReal > 10.0) continue;
+                  const score = Math.hypot(h.x - tank.x, (h.z - laneZ) * 1.1) + (h.owner !== tank.team ? 0 : 10.0);
+                  if (score < bestIndDist) {
+                    bestIndDist = score;
+                    bestInd = h;
+                  }
+                }
+              } else if (h.owner !== tank.team) {
+                const d = Math.hypot(h.x - tank.x, h.z - tank.z);
+                if (d <= 14.0 && d < bestFreeDist) {
+                  bestFreeDist = d;
+                  bestFreeNear = h;
+                }
+              }
+            }
+
+            if (bestInd && bestIndDist <= 22.0) {
+              targetPos = { x: bestInd.x, z: bestInd.z };
+            } else if (bestFreeNear) {
+              targetPos = { x: bestFreeNear.x, z: bestFreeNear.z };
+            } else if (bestInd && bestIndDist < 55.0) {
+              targetPos = { x: bestInd.x, z: bestInd.z };
+            } else {
+              const distToFront = Math.abs(tank.x - frontX);
+              if (!tank.isBreakthrough && distToFront > 20.0) {
+                targetPos = { x: frontX - dir * 2.0, z: laneZ };
+              } else {
+                let bestHex = null;
+                let bestHexScore = Infinity;
+                for (const h of this.territoryHexes) {
+                  if (h.owner === tank.team) continue;
+                  const d = Math.hypot(h.x - tank.x, h.z - laneZ);
+                  if (d < bestHexScore) {
+                    bestHexScore = d;
+                    bestHex = h;
+                  }
+                }
+                if (bestHex && bestHexScore < 45.0) {
+                  targetPos = { x: bestHex.x, z: Math.max(12.0, Math.min(108.0, bestHex.z * 0.5 + laneZ * 0.5)) };
+                } else if (enemyCitadel) {
+                  targetPos = { x: enemyCitadel.x, z: Math.max(12.0, Math.min(108.0, laneZ)) };
+                  aimPos = { x: enemyCitadel.x, z: enemyCitadel.z };
+                  if (Math.hypot(enemyCitadel.x - tank.x, enemyCitadel.z - tank.z) <= 22.0) shouldFire = true;
+                }
+              }
+            }
+            }
+          } else {
           if (this.strongpoints) {
             // Priority 1: Uncaptured outposts in tank's assigned frontline sector
             for (const sp of this.strongpoints) {
@@ -2176,10 +3013,19 @@ window.BTW = window.BTW || {};
           }
 
           if (bestSP) {
-            targetPos = {
-              x: bestSP.x,
-              z: Math.max(10.0, Math.min(110.0, bestSP.z + latOff * 0.45))
-            };
+            const frontX = this.getSectorFrontlineX(assignedSector);
+            const dir = isAllied ? 1 : -1;
+            const laneZ = Math.max(12.0, Math.min(108.0, tank.frontlineLaneZ || (bestSP.z + latOff * 0.45)));
+            const distToFront = Math.abs(tank.x - frontX);
+            if (this.isTerritory && !tank.isBreakthrough && distToFront > 20.0) {
+              // March in a broad line along assigned Z-lane to the frontline first
+              targetPos = { x: frontX - dir * 2.0, z: laneZ };
+            } else {
+              targetPos = {
+                x: bestSP.x,
+                z: Math.max(12.0, Math.min(108.0, bestSP.z * 0.45 + laneZ * 0.55))
+              };
+            }
             // Check if any hostile defenses or defenders are defending this outpost
             for (const foe of foes) {
               const dFoeToSP = Math.hypot(foe.x - bestSP.x, foe.z - bestSP.z);
@@ -2219,6 +3065,7 @@ window.BTW = window.BTW || {};
               }
             }
           }
+          }
         }
       }
 
@@ -2239,6 +3086,7 @@ window.BTW = window.BTW || {};
           const maxR = tank.range || 13.5;
           if (bestFoeDist <= maxR && this.hasLineOfSight(tank.x, tank.z, bestFoe.x, bestFoe.z, false)) {
             aimPos = { x: bestFoe.x, z: bestFoe.z };
+            aimTarget = bestFoe;
             shouldFire = true;
           }
         }
@@ -2253,7 +3101,112 @@ window.BTW = window.BTW || {};
 
       const fixedHull = isTankFixedHull(tank);
 
+      // Frontline Line-Holding Anchor & Cover Spot Selection for Territory War AI
+      if (this.isTerritory && !tank.isBreakthrough && !tank.isStationary && (role === 'battle' || role === 'sniper' || role === 'support_net' || role === 'support_heal')) {
+        const sector = tank.frontlineSector || (tank.z < 42 ? 'north' : (tank.z > 78 ? 'south' : 'center'));
+        const frontX = this.getSectorFrontlineX(sector);
+        const dir = isAllied ? 1 : -1;
+        const holdX = frontX - dir * 2.0;
+        const laneZ = tank.frontlineLaneZ || ((sector === 'north' ? 26.0 : (sector === 'south' ? 94.0 : 60.0)) + (tank.frontlineLateralOffset || 0));
+        if (!targetPos) {
+          targetPos = { x: holdX, z: Math.max(12.0, Math.min(108.0, laneZ)) };
+        }
+      }
+
+      // Cover Spot Selection & Tactical Peeking for Territory War AI (Breakthrough waves push without camping cover)
+      if (this.isTerritory && this.coverSpots && !tank.isBreakthrough && (role === 'battle' || role === 'sniper' || role === 'support_net' || (role === 'support_heal' && !aimPos))) {
+        const sector = tank.frontlineSector || (tank.z < 42 ? 'north' : (tank.z > 78 ? 'south' : 'center'));
+        const frontX = this.getSectorFrontlineX(sector);
+        const maxBackDist = (role === 'sniper' ? 16.0 : 12.0);
+        const foeEngageRange = (role === 'sniper' ? 23.0 : 17.5);
+        const isCoverTooFarBack = (cs) => isAllied ? ((frontX - cs.hideX) > maxBackDist) : ((cs.hideX - frontX) > maxBackDist);
+
+        if (tank.assignedCoverSpot) {
+          const cs = tank.assignedCoverSpot;
+          const intact = cs.wallTiles && cs.wallTiles.some(([wc, wr]) => this.getTile(wc, wr).type !== 'empty');
+          if (!intact || cs.occupant !== tank || isCoverTooFarBack(cs)) {
+            if (cs.occupant === tank) cs.occupant = null;
+            tank.assignedCoverSpot = null;
+          }
+        }
+        if (!tank.assignedCoverSpot) {
+          let bestSpot = null;
+          let bestDist = 28.0;
+          for (const cs of this.coverSpots) {
+            if (cs.occupant || cs.team !== tank.team || isCoverTooFarBack(cs)) continue;
+            const intact = cs.wallTiles && cs.wallTiles.some(([wc, wr]) => this.getTile(wc, wr).type !== 'empty');
+            if (!intact) continue;
+            const d = Math.hypot(cs.hideX - tank.x, cs.hideZ - tank.z);
+            if (d < bestDist) {
+              const hasFoeAhead = foes.some((f) => Math.hypot(f.x - cs.hideX, f.z - cs.hideZ) <= foeEngageRange);
+              if (hasFoeAhead) {
+                bestDist = d;
+                bestSpot = cs;
+              }
+            }
+          }
+          if (bestSpot) {
+            bestSpot.occupant = tank;
+            tank.assignedCoverSpot = bestSpot;
+          }
+        }
+        if (tank.assignedCoverSpot) {
+          const cs = tank.assignedCoverSpot;
+          const hasFoeInRange = foes.some((f) => Math.hypot(f.x - cs.hideX, f.z - cs.hideZ) <= foeEngageRange);
+          if (!hasFoeInRange || isCoverTooFarBack(cs)) {
+            cs.occupant = null;
+            tank.assignedCoverSpot = null;
+          } else if (cs.mode === 'slit') {
+            targetPos = { x: cs.hideX, z: cs.hideZ };
+          } else if (cs.mode === 'peek') {
+            const readyToPeek = (tank.fireCooldown <= 0.14) && (tank.hp >= tank.maxHp * 0.40);
+            targetPos = readyToPeek ? { x: cs.peekX, z: cs.peekZ } : { x: cs.hideX, z: cs.hideZ };
+          }
+        }
+      }
+
+      // Cover buff: tanks behind cover deal 300% damage and have 2x fire rate
+      tank.inCoverBuff = false;
+      if (this.isTerritory && tank.assignedCoverSpot) {
+        const cs = tank.assignedCoverSpot;
+        if (Math.hypot(tank.x - cs.hideX, tank.z - cs.hideZ) <= 2.4 || Math.hypot(tank.x - cs.peekX, tank.z - cs.peekZ) <= 2.4) {
+          tank.inCoverBuff = true;
+        }
+      }
+
+      // Squad cohesion: groups in Territory War try to stay together by sector
+      if (this.isTerritory && !tank.assignedCoverSpot && !tank.isStationary && targetPos && friends.length > 1) {
+        let sumX = 0, sumZ = 0, grpCount = 0;
+        let nearestFriendD = Infinity;
+        for (const f of friends) {
+          if (!f || f === tank || f.dead || f.isStationary) continue;
+          if (f.frontlineSector && tank.frontlineSector && f.frontlineSector !== tank.frontlineSector) continue;
+          const df = Math.hypot(f.x - tank.x, f.z - tank.z);
+          if (df < 16.0) {
+            sumX += f.x;
+            sumZ += f.z;
+            grpCount++;
+            if (df < nearestFriendD) nearestFriendD = df;
+          }
+        }
+        if (grpCount > 0 && nearestFriendD > 6.5) {
+          const cx = sumX / grpCount;
+          const cz = sumZ / grpCount;
+          targetPos = {
+            x: targetPos.x * 0.78 + cx * 0.22,
+            z: targetPos.z * 0.78 + cz * 0.22
+          };
+        }
+      }
+
       // Turret rotation & Firing
+      if (aimPos && this.isTerritory && tank.assignedCoverSpot && tank.assignedCoverSpot.mode === 'slit') {
+        const slitFwd = tank.assignedCoverSpot.dirX === -1 ? Math.PI : 0;
+        const angToAim = Math.atan2(aimPos.z - tank.z, aimPos.x - tank.x);
+        if (Math.abs(angleDiff(angToAim, slitFwd)) > Math.PI / 3) {
+          shouldFire = false;
+        }
+      }
       if (aimPos) {
         const aimAngle = Math.atan2(aimPos.z - tank.z, aimPos.x - tank.x);
         const wType = (tank.def && tank.def.weaponType) || 'cannon';
@@ -2271,12 +3224,36 @@ window.BTW = window.BTW || {};
           tank.turretAngle = rotateToward(tank.turretAngle, aimAngle, 6.0 * dt);
           aligned = Math.abs(angleDiff(tank.turretAngle, aimAngle)) < 0.42;
         }
-        if (shouldFire && aligned && !detonatorBusy && tank.fireCooldown <= 0) {
-          tank.fireCooldown = 1.0 / (tank.fireRate || 1.2);
-          this.fireTankWeapon(tank, aimPos.x, aimPos.z);
-          if (this.isCoop && this.game.net && (this.game.net.isHost || !this.isCoopGuest())) {
-            this.broadcastUnitFire(tank, aimPos.x, aimPos.z);
+        if (shouldFire && aligned && !detonatorBusy) {
+          if (wType === 'sniper_rifle') {
+            if (tank.inCoverBuff) {
+              if (tank.sniperCoverShotsLeft === undefined) tank.sniperCoverShotsLeft = 10;
+              if (tank.sniperCoverShotsLeft <= 0 && (tank.sniperCharge || 0) < 3.0) {
+                tank.sniperCharge = (tank.sniperCharge || 0) + dt * 1.5;
+              } else if (tank.fireCooldown <= 0) {
+                if (tank.sniperCoverShotsLeft <= 0) tank.sniperCoverShotsLeft = 10;
+                tank.sniperCharge = 0;
+                tank.sniperCoverShotsLeft--;
+                tank.fireCooldown = tank.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+                this.fireTankWeapon(tank, aimPos.x, aimPos.z, { sniperTarget: aimTarget });
+              }
+            } else if (tank.fireCooldown <= 0) {
+              tank.sniperCharge = (tank.sniperCharge || 0) + dt;
+              if (tank.sniperCharge >= 3.0) {
+                tank.sniperCharge = 0;
+                tank.fireCooldown = 1.0 / (tank.fireRate || 0.5);
+                this.fireTankWeapon(tank, aimPos.x, aimPos.z, { sniperTarget: aimTarget });
+              }
+            }
+          } else if (tank.fireCooldown <= 0) {
+            tank.fireCooldown = 1.0 / (tank.fireRate || 1.2);
+            this.fireTankWeapon(tank, aimPos.x, aimPos.z);
+            if (this.isCoop && this.game.net && (this.game.net.isHost || !this.isCoopGuest())) {
+              this.broadcastUnitFire(tank, aimPos.x, aimPos.z);
+            }
           }
+        } else if (wType === 'sniper_rifle') {
+          tank.sniperCharge = 0;
         }
         if (shouldFire && aligned && tank.secondaryFireRate > 0 && tank.secondaryFireCooldown <= 0) {
           tank.secondaryFireCooldown = 1.0 / tank.secondaryFireRate;
@@ -2288,6 +3265,16 @@ window.BTW = window.BTW || {};
 
       // Movement steering & obstacle avoidance
       if (tank.netStuckTimer > 0) return; // Immobilized by net!
+
+      // Tanks in Territory War always stop before shooting (excluding player)
+      if (this.isTerritory && !tank.isPlayer && !tank.isStationary) {
+        const isChargingOrFiring = (shouldFire && aimPos) || ((tank.weaponType === 'sniper_rifle') && ((tank.sniperCharge || 0) > 0 || (tank.inCoverBuff && aimPos)));
+        if (isChargingOrFiring) {
+          targetPos = null;
+          tank.vx = 0;
+          tank.vz = 0;
+        }
+      }
 
       if (targetPos) {
         const toTargetAng = Math.atan2(targetPos.z - tank.z, targetPos.x - tank.x);
@@ -2354,6 +3341,157 @@ window.BTW = window.BTW || {};
       return this.grid[r][c];
     }
 
+    getSectorFrontlineX(sector) {
+      const twCols = this.cols || 250;
+      let maxAlliedX = twCols * 0.24;
+      let minEnemyX = twCols * 0.76;
+      if (this.territoryHexes && this.territoryHexes.length > 0) {
+        let foundBlue = false;
+        let foundRed = false;
+        let blueMax = twCols * 0.08;
+        let redMin = twCols * 0.92;
+        for (const h of this.territoryHexes) {
+          if (sector && h.sector !== sector) continue;
+          if (h.owner === 'player') {
+            foundBlue = true;
+            if (h.x > blueMax) blueMax = h.x;
+          } else if (h.owner === 'enemy') {
+            foundRed = true;
+            if (h.x < redMin) redMin = h.x;
+          }
+        }
+        if (foundBlue) maxAlliedX = blueMax;
+        if (foundRed) minEnemyX = redMin;
+        return (maxAlliedX + minEnemyX) * 0.5;
+      }
+      if (this.strongpoints) {
+        for (const sp of this.strongpoints) {
+          if (sp.sector && sector && sp.sector !== sector) continue;
+          if (sp.owner === 'player') maxAlliedX = Math.max(maxAlliedX, sp.x);
+          else if (sp.owner === 'enemy') minEnemyX = Math.min(minEnemyX, sp.x);
+        }
+      }
+      return (maxAlliedX + minEnemyX) * 0.5;
+    }
+
+    buildTerritoryCover(tank) {
+      if (!tank || !this.grid) return false;
+      const dir = tank.team === 'player' ? 1 : -1;
+      const buildType = (tank.def && tank.def.buildType) || 'peek_wall';
+      const cx = Math.max(4, Math.min(this.cols - 5, Math.round(tank.x + dir * 2.5)));
+      const cz = Math.max(4, Math.min(this.rows - 5, Math.round(tank.z)));
+      return this.buildTerritoryCoverAt(cx, cz, tank.team, buildType, false);
+    }
+
+    buildTerritoryCoverAt(cx, cz, team, buildType = 'peek_wall', silent = false) {
+      if (!this.grid) return false;
+      const dir = team === 'player' ? 1 : -1;
+
+      if (!this.coverSpots) this.coverSpots = [];
+      const allTanks = [this.player, ...(this.allies || []), ...(this.enemies || [])].filter((t) => t && !t.dead);
+      const isTileClear = (c, r) => {
+        if (c < 2 || c >= this.cols - 2 || r < 2 || r >= this.rows - 2) return false;
+        if (this.getTile(c, r).type !== 'empty') return false;
+        return !allTanks.some((t) => Math.hypot(t.x - (c + 0.5), t.z - (r + 0.5)) < 1.15);
+      };
+
+      if (buildType === 'pillbox_slit') {
+        const fx = cx + dir;
+        const needed = [[fx, cz], [cx, cz - 1], [cx, cz + 1]];
+        if (!needed.every(([c, r]) => isTileClear(c, r)) || !isTileClear(cx, cz)) return false;
+
+        this.grid[cz][fx] = { type: 'slit_cover', hp: 2500, maxHp: 2500, team, dirX: dir };
+        this.grid[cz - 1][cx] = { type: 'brick', hp: 2500, maxHp: 2500 };
+        this.grid[cz + 1][cx] = { type: 'brick', hp: 2500, maxHp: 2500 };
+
+        this.coverSpots.push({
+          id: `cov_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          team,
+          mode: 'slit',
+          hideX: cx + 0.5 - dir * 0.15,
+          hideZ: cz + 0.5,
+          peekX: cx + 0.5 - dir * 0.15,
+          peekZ: cz + 0.5,
+          dirX: dir,
+          wallTiles: [[fx, cz], [cx, cz - 1], [cx, cz + 1]],
+          occupant: null
+        });
+        if (!silent) {
+          this.addTextPopup(fx + 0.5, cz + 0.5, 'BUNKER BUILT!', '#fbbf24');
+          this.addParticles(fx + 0.5, 0.5, cz + 0.5, 14, '#fbbf24', 4.2, 0.14, 7, 0.9);
+        }
+        return true;
+      }
+
+      const wx = cx + dir;
+      const wallTiles = [[wx, cz - 1], [wx, cz], [wx, cz + 1]];
+      if (!wallTiles.every(([c, r]) => isTileClear(c, r))) return false;
+      for (const [c, r] of wallTiles) {
+        this.grid[r][c] = { type: 'brick', hp: 2500, maxHp: 2500 };
+      }
+      const hideX = cx + 0.5 - dir * 0.2;
+      const peekX = wx + 0.5 - dir * 0.85;
+      if (!this.isSolidForTank(this.getTile(Math.floor(hideX), cz - 1).type)) {
+        this.coverSpots.push({
+          id: `cov_${Date.now()}_t_${Math.random().toString(36).slice(2, 5)}`,
+          team,
+          mode: 'peek',
+          hideX,
+          hideZ: (cz - 1) + 0.5,
+          peekX,
+          peekZ: Math.max(2.5, (cz - 2) + 0.5),
+          dirX: dir,
+          wallTiles,
+          occupant: null
+        });
+      }
+      if (!this.isSolidForTank(this.getTile(Math.floor(hideX), cz + 1).type)) {
+        this.coverSpots.push({
+          id: `cov_${Date.now()}_b_${Math.random().toString(36).slice(2, 5)}`,
+          team,
+          mode: 'peek',
+          hideX,
+          hideZ: (cz + 1) + 0.5,
+          peekX,
+          peekZ: Math.min(this.rows - 2.5, (cz + 2) + 0.5),
+          dirX: dir,
+          wallTiles,
+          occupant: null
+        });
+      }
+      if (!silent) {
+        this.addTextPopup(wx + 0.5, cz + 0.5, 'COVER BUILT!', '#94a3b8');
+        this.addParticles(wx + 0.5, 0.5, cz + 0.5, 14, '#94a3b8', 4.2, 0.14, 7, 0.9);
+      }
+      return true;
+    }
+
+    isTankInCover(tank) {
+      if (!tank) return false;
+      if (tank.inCoverBuff) return true;
+      const c = Math.floor(tank.x);
+      const r = Math.floor(tank.z);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const t = this.getTile(c + dc, r + dr).type;
+          if (t === 'brick' || t === 'steel' || t === 'crate' || t === 'slit_cover') {
+            if (Math.hypot((c + dc + 0.5) - tank.x, (r + dr + 0.5) - tank.z) <= 1.35) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    isTargetBehindCover(shooter, target) {
+      if (!shooter || !target) return false;
+      if (target.inCoverBuff) return true;
+      const shooterTeam = shooter.team || (shooter.isPlayer || shooter.isAlly ? 'player' : null);
+      return !this.hasLineOfSight(shooter.x, shooter.z, target.x, target.z, false, shooterTeam);
+    }
+
     isSolidForTank(type) {
       return type !== 'empty';
     }
@@ -2401,7 +3539,7 @@ window.BTW = window.BTW || {};
       this.bfsDist = dist;
     }
 
-    hasLineOfSight(x1, z1, x2, z2, allowDestructible = false) {
+    hasLineOfSight(x1, z1, x2, z2, allowDestructible = false, friendlyTeam = null) {
       const dx = x2 - x1;
       const dz = z2 - z1;
       const dist = Math.hypot(dx, dz);
@@ -2412,6 +3550,16 @@ window.BTW = window.BTW || {};
         const r = Math.floor(z1 + dz * t);
         const tile = this.getTile(c, r);
         if (!this.isSolidForBullet(tile.type)) continue;
+        if (tile.type === 'slit_cover' && friendlyTeam) {
+          const fNorm = (friendlyTeam === 'red' || friendlyTeam === 'player' || friendlyTeam === 'ally') ? 'player' : 'enemy';
+          const tNorm = (tile.team === 'red' || tile.team === 'player' || tile.team === 'ally') ? 'player' : 'enemy';
+          if (fNorm === tNorm) {
+            const slitFwd = tile.dirX === -1 ? Math.PI : 0;
+            if (Math.abs(angleDiff(Math.atan2(dz, dx), slitFwd)) <= Math.PI / 3) {
+              continue;
+            }
+          }
+        }
         if (allowDestructible && (tile.type === 'brick' || tile.type === 'crate' || tile.type === 'barrel')) {
           continue;
         }
@@ -2420,7 +3568,7 @@ window.BTW = window.BTW || {};
       return true;
     }
 
-    clampMuzzleToWall(sx, sz, ex, ez) {
+    clampMuzzleToWall(sx, sz, ex, ez, friendlyTeam = null) {
       const dx = ex - sx;
       const dz = ez - sz;
       const dist = Math.hypot(dx, dz);
@@ -2434,6 +3582,15 @@ window.BTW = window.BTW || {};
         const pz = sz + dz * t;
         const tile = this.getTile(Math.floor(px), Math.floor(pz));
         if (this.isSolidForBullet(tile.type)) {
+          if (tile.type === 'slit_cover' && friendlyTeam) {
+            const fNorm = (friendlyTeam === 'red' || friendlyTeam === 'player' || friendlyTeam === 'ally') ? 'player' : 'enemy';
+            const tNorm = (tile.team === 'red' || tile.team === 'player' || tile.team === 'ally') ? 'player' : 'enemy';
+            if (fNorm === tNorm) {
+              lastValidX = px;
+              lastValidZ = pz;
+              continue;
+            }
+          }
           return { x: lastValidX, z: lastValidZ };
         }
         lastValidX = px;
@@ -2706,6 +3863,9 @@ window.BTW = window.BTW || {};
       if (shooterTank && shooterTank.potionWeakenTimer > 0 && !(hitOpts && hitOpts.isSelfRecoil)) {
         dmg = +(dmg * 0.50).toFixed(2);
       }
+      if (tank.inCoverBuff && !(hitOpts && hitOpts.isSelfRecoil)) {
+        dmg = +(dmg * 0.45).toFixed(2);
+      }
       const isSharpHit = !!(hitOpts && hitOpts.isSharp) || !!(shooterTank && shooterTank.effects && shooterTank.effects.has('Sharp'));
       if (tank.damageReduction > 0) {
         const effDR = isSharpHit ? (tank.damageReduction * 0.5) : tank.damageReduction;
@@ -2740,6 +3900,10 @@ window.BTW = window.BTW || {};
 
       if (tank.hp <= 0) {
         tank.hp = 0;
+        if (tank.assignedCoverSpot && tank.assignedCoverSpot.occupant === tank) {
+          tank.assignedCoverSpot.occupant = null;
+          tank.assignedCoverSpot = null;
+        }
         if (this.onKillEffects && shooterTank && shooterTank !== tank) {
           this.onKillEffects(shooterTank);
         }
@@ -2989,7 +4153,8 @@ window.BTW = window.BTW || {};
       const isCrucioSieged = isCrucio && (tank.isSieged || (tank.siegeProgress || 0) > 0 || !!(opts && opts.isSieged));
       const S = (tank.scale || 1.0) * (isCrucio ? 2.0 : 1.0);
       const muzzleDist = (isCrucioSieged ? 0.92 : 0.66) * S;
-      const clampedMuzzle = this.clampMuzzleToWall(tank.x, tank.z, tank.x + cos * muzzleDist, tank.z + sin * muzzleDist);
+      const muzTeam = tank.team || ((tank.isPlayer || tank.isAlly) ? 'player' : 'enemy');
+      const clampedMuzzle = this.clampMuzzleToWall(tank.x, tank.z, tank.x + cos * muzzleDist, tank.z + sin * muzzleDist, muzTeam);
       const mx = clampedMuzzle.x;
       const mz = clampedMuzzle.z;
 
@@ -3988,6 +5153,28 @@ window.BTW = window.BTW || {};
           shooterTank: tank,
           shooterId: tank.id
         });
+      } else if (wType === 'sniper_rifle') {
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(mx, mz, 0.2, 1.0, 0.55, 3.8);
+        this.addParticles(mx, 0.46 * S, mz, 6, '#34d399', 4.5, 0.12, 7, 1.0);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'sniper_shot',
+          sniperTarget: (opts && opts.sniperTarget) || null,
+          x: mx,
+          y: 0.46 * S,
+          z: mz,
+          angle: ang,
+          speed: 110.0 * spdMult,
+          damage: tank.damage,
+          color: '#34d399',
+          size: 0.14,
+          bounces: 0,
+          life: 1.8,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
       } else if (wType === 'burst_cannon') {
         window.BTW.Audio.shootCannon();
         this.addLightFlash(mx, mz, 1.0, 0.78, 0.25, 2.8);
@@ -4197,6 +5384,9 @@ window.BTW = window.BTW || {};
       const flightTime = b.flightTime ? (b.flightTime / shooterSpdMult) : 0;
       const totalFlightTime = b.totalFlightTime ? (b.totalFlightTime / shooterSpdMult) : 0;
       let baseDmg = (typeof this.getTeamBuff === 'function') ? Math.round((b.damage || 30) * this.getTeamBuff(b.shooterTank || b.owner, 'damageMult')) : b.damage;
+      if (b.shooterTank && b.shooterTank.inCoverBuff) {
+        baseDmg = Math.round(baseDmg * 1.5);
+      }
       let isCrit = false;
       const st = b.shooterTank;
       const eff = st && st.effects;
@@ -4261,9 +5451,10 @@ window.BTW = window.BTW || {};
         ? ((b.splash || 0) > 0 ? b.splash + 0.6 : 1.6)
         : ((typeof this.getTeamBuff === 'function' && (b.splash || 0) > 0) ? (b.splash + this.getTeamBuff(b.shooterTank || b.owner, 'splashBonus')) : (b.splash || 0));
 
+      const resolvedOwner = (b.shooterTank === this.player && this.player && this.player.team === 'enemy') ? 'enemy' : b.owner;
       const bullet = {
         id: b.id || null,
-        owner: b.owner,
+        owner: resolvedOwner,
         kind: b.kind || 'shell',
         startX: b.startX !== undefined ? b.startX : b.x,
         startZ: b.startZ !== undefined ? b.startZ : b.z,
@@ -4332,6 +5523,7 @@ window.BTW = window.BTW || {};
         traveledOut: b.traveledOut || 0,
         maxOutDist: b.maxOutDist || 8.0,
         returning: !!b.returning,
+        sniperTarget: b.sniperTarget || null,
         detonated: false,
         hitSet: new Set(),
         trailTimer: 0,
@@ -4444,7 +5636,7 @@ window.BTW = window.BTW || {};
       this.mines.push({
         x: this.player.x,
         z: this.player.z,
-        owner: 'player',
+        owner: (this.player.team === 'enemy') ? 'enemy' : 'player',
         shooterId: this.player.id,
         shooterTank: this.player,
         team: this.player.team || null,
@@ -4789,6 +5981,15 @@ window.BTW = window.BTW || {};
       // 1. Update Player
       const p = this.player;
       if (p && !p.dead) {
+        p.inCoverBuff = false;
+        if (this.isTerritory && this.coverSpots) {
+          for (const cs of this.coverSpots) {
+            if (cs.team === 'player' && (Math.hypot(p.x - cs.hideX, p.z - cs.hideZ) <= 2.2 || Math.hypot(p.x - cs.peekX, p.z - cs.peekZ) <= 2.2)) {
+              p.inCoverBuff = true;
+              break;
+            }
+          }
+        }
         if (p.downed) {
           // Downed players cannot move or shoot
           input.moveX = 0;
@@ -4928,6 +6129,110 @@ window.BTW = window.BTW || {};
               p.fireCooldown = (p.burstShotsLeft * burstGap) + (1.0 / effRate);
               p.lastFireCooldown = p.fireCooldown;
             }
+          } else if (wType === 'sniper_rifle') {
+            const inCov = this.isTankInCover(p);
+            const targetPool = this.isDuel
+              ? Array.from((this.remotePlayers || new Map()).values()).filter((t) => t && !t.dead && !t.downed)
+              : (this.enemies || []).filter((t) => t && !t.dead);
+            // Pick target closest to cursor (or nearest uncovered target when in cover)
+            let aimTarget = null;
+            let bestCursorD = 2.6;
+            for (const t of targetPool) {
+              const dc = Math.hypot(t.x - input.aimWorldX, t.z - input.aimWorldZ);
+              if (dc < bestCursorD) {
+                bestCursorD = dc;
+                aimTarget = t;
+              }
+            }
+            if (inCov) {
+              if (p.sniperCoverShotsLeft === undefined) p.sniperCoverShotsLeft = 10;
+              if (p.sniperCoverTimer === undefined) p.sniperCoverTimer = 0;
+              if (p.sniperTargetSwitches === undefined) p.sniperTargetSwitches = 0;
+              if (p.sniperCoverShotsLeft <= 0) {
+                p.sniperCoverTimer -= dt;
+                if (p.sniperCoverTimer <= 0) {
+                  p.sniperCoverShotsLeft = 10;
+                  p.sniperCoverTimer = 0;
+                  p.sniperTargetSwitches = 0;
+                  p.sniperCoverTarget = null;
+                }
+              } else {
+                p.sniperCoverTimer = Math.max(0, p.sniperCoverTimer - dt);
+                let lockTarget = (aimTarget && !this.isTargetBehindCover(p, aimTarget)) ? aimTarget : null;
+                if (!lockTarget && p.sniperCoverTarget && !p.sniperCoverTarget.dead && !this.isTargetBehindCover(p, p.sniperCoverTarget)) {
+                  lockTarget = p.sniperCoverTarget;
+                }
+                if (!lockTarget) {
+                  let minTD = 24.0;
+                  for (const t of targetPool) {
+                    const d = Math.hypot(t.x - p.x, t.z - p.z);
+                    if (d < minTD && !this.isTargetBehindCover(p, t)) {
+                      minTD = d;
+                      lockTarget = t;
+                    }
+                  }
+                }
+                if (lockTarget && p.sniperCoverTarget && lockTarget !== p.sniperCoverTarget) {
+                  p.sniperTargetSwitches = (p.sniperTargetSwitches || 0) + 1;
+                  if (p.sniperTargetSwitches > 2) {
+                    p.sniperCoverShotsLeft = 0;
+                    p.sniperCoverTimer = 3.0;
+                    p.sniperTargetSwitches = 0;
+                    p.sniperCoverTarget = null;
+                    p.sniperLockedTarget = null;
+                    this.addTextPopup(p.x, p.z - 0.35, 'RELOCKING!', '#fbbf24');
+                    lockTarget = null;
+                  } else {
+                    p.sniperCoverTarget = lockTarget;
+                  }
+                } else if (lockTarget && !p.sniperCoverTarget) {
+                  p.sniperCoverTarget = lockTarget;
+                }
+                p.sniperLockedTarget = lockTarget;
+                if ((input.firing || input.fireJustPressed) && p.sniperCoverTimer <= 0 && lockTarget) {
+                  const tx = lockTarget.x;
+                  const tz = lockTarget.z;
+                  p.turretAngle = Math.atan2(tz - p.z, tx - p.x);
+                  this.fireTankWeapon(p, tx, tz, { slot: 'primary', sniperTarget: lockTarget });
+                  this.emitFireNet(p, tx, tz, 'primary', null);
+                  p.sniperCoverShotsLeft--;
+                  p.sniperCoverTimer = p.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+                  if (p.sniperCoverShotsLeft <= 0) {
+                    p.sniperTargetSwitches = 0;
+                    p.sniperCoverTarget = null;
+                  }
+                  p.fireCooldown = p.sniperCoverTimer;
+                  p.lastFireCooldown = p.sniperCoverTimer;
+                } else if (input.fireJustPressed && !lockTarget && aimTarget && this.isTargetBehindCover(p, aimTarget)) {
+                  this.addTextPopup(p.x, p.z - 0.3, 'TARGET IN COVER!', '#f87171');
+                }
+              }
+              p.sniperCharge = 0;
+            } else {
+              p.sniperCoverShotsLeft = 10;
+              p.sniperCoverTimer = 0;
+              p.sniperTargetSwitches = 0;
+              p.sniperCoverTarget = null;
+              const blockedAim = aimTarget && this.isTargetBehindCover(p, aimTarget);
+              p.sniperLockedTarget = (!blockedAim && aimTarget) ? aimTarget : null;
+              if (input.firing) {
+                if (blockedAim) {
+                  p.sniperCharge = 0;
+                  if (input.fireJustPressed) this.addTextPopup(p.x, p.z - 0.3, 'TARGET IN COVER!', '#f87171');
+                } else {
+                  p.sniperCharge = Math.min(3.0, (p.sniperCharge || 0) + dt * (p.inCoverBuff ? 2.0 : 1.0));
+                  if (p.sniperCharge >= 3.0) {
+                    p.sniperCharge = 0;
+                    const tx = aimTarget ? aimTarget.x : input.aimWorldX;
+                    const tz = aimTarget ? aimTarget.z : input.aimWorldZ;
+                    this.fireTankWeapon(p, tx, tz, { slot: 'primary', sniperTarget: aimTarget || null });
+                    this.emitFireNet(p, tx, tz, 'primary', null);
+                  }
+                }
+              } else {
+                p.sniperCharge = 0;
+              }
+            }
           } else if (wType === 'bulldozer_blade') {
             if (input.fireJustPressed && p.fireCooldown <= 0) {
               p.bladeRaised = !p.bladeRaised;
@@ -4953,7 +6258,7 @@ window.BTW = window.BTW || {};
                 const upgradeRatio = p.fireRate / ((p.def && p.def.baseFireRate) || 1.5);
                 currentRate = 1.11 * upgradeRatio; // 3/10 shooting speed rating
               }
-              const effRate = (p.netStuckTimer > 0 || p.netSlowTimer > 0) ? (currentRate * 0.5) : currentRate;
+              const effRate = ((p.netStuckTimer > 0 || p.netSlowTimer > 0) ? (currentRate * 0.5) : currentRate) * (p.inCoverBuff ? 1.5 : 1.0);
               p.fireCooldown = 1.0 / effRate;
               p.lastFireCooldown = p.fireCooldown;
               this.fireTankWeapon(p, input.aimWorldX, input.aimWorldZ, { slot: 'primary' });
@@ -5127,12 +6432,13 @@ window.BTW = window.BTW || {};
         if (!this.isCoopGuest()) {
           this.territoryWaveTimer -= dt;
           if (this.territoryWaveTimer <= 0) {
-            this.territoryWaveTimer = 14.0;
+            const twRate = Math.max(0.25, (this.territorySetupConfig && this.territorySetupConfig.spawnRate) || 1.0);
+            this.territoryWaveTimer = 14.0 / twRate;
             this.spawnTerritoryWave();
           }
         }
         // Territory War Player Respawn Countdown
-        if (p && p.dead && this.playerRespawnTimer > 0) {
+        if (p && !this.isSpectator && p.dead && this.playerRespawnTimer > 0) {
           this.playerRespawnTimer -= dt;
           if (this.playerRespawnTimer <= 0) {
             this.respawnPlayerTerritory();
@@ -5834,7 +7140,32 @@ window.BTW = window.BTW || {};
       // Firing check (tighter aim discipline as aiTier increases)
       const alignTol = Math.max(0.16, 0.28 - aiTier * 0.10);
       const aligned = Math.abs(angleDiff(e.turretAngle, aimAngle)) < alignTol;
-      if (!isDozer && (clearLOS || softLOS) && dist <= e.range && aligned && e.fireCooldown <= 0) {
+      if (e.def && e.def.weaponType === 'sniper_rifle') {
+        const inCov = this.isTankInCover(e);
+        const targetCovered = this.isTargetBehindCover(e, p);
+        if (!targetCovered && dist <= e.range && aligned) {
+          if (inCov) {
+            if (e.sniperCoverShotsLeft === undefined) e.sniperCoverShotsLeft = 10;
+            if (e.sniperCoverShotsLeft <= 0) {
+              e.fireCooldown = Math.max(e.fireCooldown, 3.0);
+              e.sniperCoverShotsLeft = 10;
+            } else if (e.fireCooldown <= 0) {
+              e.sniperCoverShotsLeft--;
+              e.fireCooldown = e.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+              this.fireTankWeapon(e, p.x, p.z, { sniperTarget: p });
+            }
+          } else {
+            e.sniperCharge = (e.sniperCharge || 0) + dt;
+            if (e.sniperCharge >= 3.0 && e.fireCooldown <= 0) {
+              e.sniperCharge = 0;
+              e.fireCooldown = 0.5;
+              this.fireTankWeapon(e, p.x, p.z);
+            }
+          }
+        } else {
+          e.sniperCharge = 0;
+        }
+      } else if (!isDozer && (clearLOS || softLOS) && dist <= e.range && aligned && e.fireCooldown <= 0) {
         const rageMult = e.isBoss && e.hp < e.maxHp * 0.5 ? 1.45 : 1.0;
         let eRate = e.fireRate;
         if ((e.hullStyle === 'siege_tank' || (e.def && e.def.hullStyle === 'siege_tank')) && (e.isSieged || (e.siegeProgress || 0) > 0)) {
@@ -6175,6 +7506,19 @@ window.BTW = window.BTW || {};
           }
         }
 
+        // Sniper guaranteed-hit tracking once locked on
+        if (b.kind === 'sniper_shot' && b.sniperTarget) {
+          const stT = b.sniperTarget;
+          if (!stT.dead && !stT.downed) {
+            const angTo = Math.atan2(stT.z - b.z, stT.x - b.x);
+            b.angle = angTo;
+            b.vx = Math.cos(angTo) * b.speed;
+            b.vz = Math.sin(angTo) * b.speed;
+          } else {
+            b.sniperTarget = null;
+          }
+        }
+
         // Homing steering (Tank 7 seeker_quad)
         if (b.homing) {
           const alliesListH = [this.player, ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter(Boolean);
@@ -6266,19 +7610,22 @@ window.BTW = window.BTW || {};
         const stepDt = dt / subSteps;
 
         let targets = [];
+        const playerIsRed = !!(this.player && !this.isSpectator && this.player.team === 'enemy');
+        const playerIsBlue = !!(this.player && !this.isSpectator && this.player.team !== 'enemy');
+        const blueList = [...(playerIsBlue ? [this.player] : []), ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter(Boolean);
+        const redList = [...(playerIsRed ? [this.player] : []), ...(this.enemies || [])].filter(Boolean);
         if (b.kind === 'heal_orb' || b.kind === 'speed_dart') {
           if (b.owner === 'player') {
-            targets = [this.player, ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter((t) => t && !t.dead && !t.downed && t !== b.shooterTank);
+            targets = blueList.filter((t) => !t.dead && !t.downed && t !== b.shooterTank);
           } else {
-            targets = (this.enemies || []).filter((t) => t && !t.dead && t !== b.shooterTank);
+            targets = redList.filter((t) => !t.dead && !t.downed && t !== b.shooterTank);
           }
         } else {
-          const alliesList = [this.player, ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter(Boolean);
           targets = this.isSimulator
             ? (this.simTanks || this.enemies).filter((t) => t && !t.dead && (!b.shooterTank || t.team !== b.shooterTank.team))
             : (b.owner === 'player'
-              ? (this.isDuel ? alliesList.filter((t) => t !== this.player) : this.enemies)
-              : alliesList);
+              ? (this.isDuel ? blueList.filter((t) => t !== this.player) : redList)
+              : blueList);
         }
 
         for (let s = 0; s < subSteps; s++) {
@@ -6334,6 +7681,17 @@ window.BTW = window.BTW || {};
           const tile = this.getTile(c, r);
 
           if (this.isSolidForBullet(tile.type)) {
+            if (tile.type === 'slit_cover') {
+              const rawBFac = b.owner || (b.shooterTank && b.shooterTank.team) || 'enemy';
+              const bNorm = (rawBFac === 'red' || rawBFac === 'player' || rawBFac === 'ally') ? 'player' : 'enemy';
+              const tNorm = (tile.team === 'red' || tile.team === 'player' || tile.team === 'ally') ? 'player' : 'enemy';
+              if (bNorm === tNorm) {
+                const slitFwd = tile.dirX === -1 ? Math.PI : 0;
+                if (Math.abs(angleDiff(b.angle, slitFwd)) <= Math.PI / 3) {
+                  continue;
+                }
+              }
+            }
             if (b.kind === 'boomerang' && !b.returning) {
               b.returning = true;
               if (b.hitSet) b.hitSet.clear();
@@ -7540,7 +8898,7 @@ window.BTW = window.BTW || {};
       const w = this.wave;
       const spawnPoints = this.getValidEnemySpawns();
       const count = Math.min(6, 2 + Math.floor(w * 0.85));
-      const pool = w === 1 ? ['1', '2'] : w <= 3 ? ['1', '2', '3', '4'] : ['2', '3', '4', '5', '6', '8'];
+      const pool = w === 1 ? ['1', '2'] : w <= 3 ? ['1', '2', '3', '4'] : ['2', '3', '4', '5', '6', '8', '9'];
       const scaleMult = 1 + (w - 1) * 0.14;
 
       if (w % 5 === 0) {

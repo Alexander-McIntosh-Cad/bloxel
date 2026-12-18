@@ -694,6 +694,13 @@
           <button id="btn-settings-shoot-mode" class="btn btn-blue btn-sm" style="padding:10px 16px; font-family:'Press Start 2P', monospace; font-size:11px; cursor:pointer;">SHOOTING: TAP</button>
         </div>
 
+        <!-- Graphics Mode Section -->
+        <div style="background:rgba(20,28,42,0.85); border:2px solid #3d4e6b; border-radius:6px; padding:14px; margin-bottom:14px; text-align:left;">
+          <div style="font-weight:bold; color:#38ef7d; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">🎨 GRAPHICS</div>
+          <div style="font-size:12px; color:#9aaec9; margin-bottom:10px; line-height:1.4;">Render each tank part as a solid color instead of tank textures:</div>
+          <button id="btn-settings-solid-colors" class="btn btn-blue btn-sm" style="padding:10px 16px; font-family:'Press Start 2P', monospace; font-size:11px; cursor:pointer;">SOLID COLORS: OFF</button>
+        </div>
+
         <!-- Secret Passcode & Developer Mode Section -->
         <div style="background:rgba(20,28,42,0.85); border:2px solid #3d4e6b; border-radius:6px; padding:14px; margin-bottom:14px; text-align:left;">
           <div style="font-weight:bold; color:#ffcc33; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">🔑 SECRET PASSCODE & DEV MODE</div>
@@ -704,6 +711,13 @@
           </div>
           <div id="passcode-feedback" style="font-size:11.5px; margin-bottom:8px; display:none;"></div>
           <button id="btn-open-dev-mode" type="button" class="btn btn-purple btn-sm" style="width:100%; padding:9px; font-family:'Press Start 2P', monospace; font-size:10px;">🛠️ OPEN DEVELOPER CONSOLE</button>
+        </div>
+
+        <!-- Territory War Spawn Composition -->
+        <div style="background:rgba(20,28,42,0.85); border:2px solid #3d4e6b; border-radius:6px; padding:14px; margin-bottom:14px; text-align:left;">
+          <div style="font-weight:bold; color:#38bdf8; margin-bottom:8px; font-size:11px; font-family:'Press Start 2P', monospace;">⚔️ TERRITORY WAR SPAWNS</div>
+          <div style="font-size:12px; color:#9aaec9; margin-bottom:10px; line-height:1.4;">Customize how many tanks of each type spawn per team in Territory War:</div>
+          <button id="btn-settings-territory-spawns" type="button" class="btn btn-blue btn-sm" style="width:100%; padding:9px; font-family:'Press Start 2P', monospace; font-size:10px;">EDIT UNIT SPAWN COUNTS</button>
         </div>
 
         <div style="background:rgba(35,18,22,0.85); border:2px solid #783535; border-radius:6px; padding:14px; margin-bottom:8px; text-align:left;">
@@ -752,6 +766,122 @@
         </div>
         <div class="modal-actions survival-select-actions">
           <button type="button" class="btn" id="btn-survival-select-back">PLAY MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TERRITORY WAR SETUP MODAL -->
+    <div id="modal-territory-setup" class="modal-backdrop">
+      <div class="modal-card territory-setup-card">
+        <div class="territory-setup-header">
+          <div>
+            <div class="modal-title territory-setup-title">TERRITORY WAR SETUP</div>
+            <div class="territory-setup-sub">250×120 FRONTLINE CONQUEST • CONFIGURE FACTION &amp; BATTLE RULES</div>
+          </div>
+        </div>
+
+        <div class="tw-setup-section">
+          <div class="tw-setup-label">CHOOSE YOUR SIDE</div>
+          <div class="tw-side-grid" id="tw-side-grid">
+            <button type="button" class="tw-side-card side-blue active" data-tw-side="blue">
+              <div class="tw-side-badge">WEST • BLUE</div>
+              <div class="tw-side-name">BLUE ALLIANCE</div>
+              <div class="tw-side-desc">Spawn at West Citadel &amp; lead the push East.</div>
+            </button>
+            <button type="button" class="tw-side-card side-red" data-tw-side="red">
+              <div class="tw-side-badge">EAST • RED</div>
+              <div class="tw-side-name">RED EMPIRE</div>
+              <div class="tw-side-desc">Spawn at East Citadel &amp; crush the Blue line.</div>
+            </button>
+            <button type="button" class="tw-side-card side-spec" data-tw-side="spectator">
+              <div class="tw-side-badge">FREE CAM</div>
+              <div class="tw-side-name">SPECTATOR</div>
+              <div class="tw-side-desc">No player tank. Pan freely &amp; watch AI armies clash.</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="tw-setup-grid">
+          <div class="tw-setup-box">
+            <div class="tw-box-head">
+              <span class="tw-setup-label">TANK SPAWN RATE</span>
+              <span class="tw-value-pill" id="tw-spawn-rate-val">1.00× (14.0s)</span>
+            </div>
+            <input type="range" id="tw-spawn-rate-slider" class="tw-range" min="0.5" max="3.0" step="0.25" value="1.0" />
+            <div class="tw-pill-row" id="tw-spawn-rate-presets">
+              <button type="button" class="tw-pill" data-rate="0.5">0.5×</button>
+              <button type="button" class="tw-pill active" data-rate="1">1×</button>
+              <button type="button" class="tw-pill" data-rate="1.5">1.5×</button>
+              <button type="button" class="tw-pill" data-rate="2">2×</button>
+              <button type="button" class="tw-pill" data-rate="3">3×</button>
+            </div>
+          </div>
+
+          <div class="tw-setup-box">
+            <div class="tw-box-head">
+              <span class="tw-setup-label">CITADEL CORE HEALTH</span>
+              <span class="tw-value-pill" id="tw-core-hp-val">8,000 HP</span>
+            </div>
+            <div class="tw-pill-row" id="tw-core-hp-presets">
+              <button type="button" class="tw-pill" data-hp="4000">4K BLITZ</button>
+              <button type="button" class="tw-pill active" data-hp="8000">8K STD</button>
+              <button type="button" class="tw-pill" data-hp="16000">16K SIEGE</button>
+              <button type="button" class="tw-pill" data-hp="30000">30K EPIC</button>
+            </div>
+          </div>
+
+          <div class="tw-setup-box">
+            <div class="tw-box-head">
+              <span class="tw-setup-label">MAP SIZE SCALE</span>
+              <span class="tw-value-pill" id="tw-map-scale-val">1.00× (250×120)</span>
+            </div>
+            <input type="range" id="tw-map-scale-slider" class="tw-range" min="0.5" max="1.5" step="0.25" value="1.0" />
+            <div class="tw-pill-row" id="tw-map-scale-presets">
+              <button type="button" class="tw-pill" data-scale="0.5">0.5×</button>
+              <button type="button" class="tw-pill" data-scale="0.75">0.75×</button>
+              <button type="button" class="tw-pill active" data-scale="1">1×</button>
+              <button type="button" class="tw-pill" data-scale="1.25">1.25×</button>
+              <button type="button" class="tw-pill" data-scale="1.5">1.5×</button>
+            </div>
+          </div>
+
+          <div class="tw-setup-box">
+            <div class="tw-box-head">
+              <span class="tw-setup-label">STARTING OUTPOSTS</span>
+            </div>
+            <div class="tw-pill-row" id="tw-outpost-presets">
+              <button type="button" class="tw-pill active" data-outposts="balanced">2V2 BALANCED</button>
+              <button type="button" class="tw-pill" data-outposts="neutral">ALL NEUTRAL</button>
+            </div>
+          </div>
+
+          <div class="tw-setup-box">
+            <div class="tw-box-head">
+              <span class="tw-setup-label">BUILDERS &amp; BREAKTHROUGHS</span>
+            </div>
+            <div class="tw-dual-row">
+              <div class="tw-pill-row" id="tw-builder-presets" style="flex:1;">
+                <button type="button" class="tw-pill" data-builders="low">LOW</button>
+                <button type="button" class="tw-pill active" data-builders="normal">NORM</button>
+                <button type="button" class="tw-pill" data-builders="high">HIGH</button>
+              </div>
+              <button type="button" class="tw-pill active" id="tw-breakthrough-toggle">BREAKTHROUGH: ON</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tw-setup-section">
+          <div class="tw-box-head">
+            <span class="tw-setup-label">TANKS SPAWNED PER TEAM (POWER-SCALED DEFAULTS)</span>
+            <button type="button" class="tw-pill" id="tw-reset-unit-counts" style="flex:0 0 auto; padding:3px 9px;">RESET DEFAULTS</button>
+          </div>
+          <div class="tw-unit-counts-grid" id="tw-unit-counts-grid"></div>
+        </div>
+
+        <div class="modal-actions territory-setup-actions">
+          <button type="button" class="btn btn-dark" id="btn-territory-setup-back">PLAY MENU</button>
+          <button type="button" class="btn btn-blue" id="btn-territory-setup-coop">CO-OP LOBBY</button>
+          <button type="button" class="btn btn-green" id="btn-territory-setup-deploy">DEPLOY TO BATTLE</button>
         </div>
       </div>
     </div>
@@ -869,10 +999,12 @@
             <span id="tu-rate-display" style="font-size:12px; color:#6dd8ff; margin-left:6px;">(+0.0/s)</span>
           </div>
           <div>
-            <span style="font-size:13px; color:#9aaec9;">OUTPOSTS HELD:</span>
+            <span style="font-size:13px; color:#9aaec9;">TERRITORY HELD:</span>
             <span id="tu-held-display" style="font-size:16px; font-weight:900; color:#ffcc33; margin-left:8px;">0 / 9</span>
           </div>
         </div>
+
+        <div id="tu-factories-section" style="margin-bottom:12px;"></div>
 
         <div id="team-upgrades-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:12px; overflow-y:auto; padding-right:4px;">
           <!-- Dynamically populated doctrine upgrade cards -->

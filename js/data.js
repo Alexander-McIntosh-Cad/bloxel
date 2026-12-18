@@ -405,6 +405,25 @@ window.BTW = window.BTW || {};
       baseSpeed: 3.85,
       desc: 'Captured AI Elite Commando. Spec-ops twin-cannon hunter unlocked for purchase after destroying 500 Elite Commandos and their variants.'
     },
+    {
+      id: 'ai_sniper',
+      name: 'Sniper Tank',
+      weaponLabel: '3s Lock-On Rail Sniper',
+      weaponType: 'sniper_rifle',
+      cost: 1400,
+      unlockKills: 500,
+      unlockEnemyCodes: ['9'],
+      hullColor: '#1e3a2f',
+      trimColor: '#10b981',
+      turretColor: '#34d399',
+      useCamo: true,
+      baseHp: 135,
+      baseDamage: 30,
+      baseFireRate: 0.5,
+      fireRateRating: 3,
+      baseSpeed: 3.45,
+      desc: 'Captured AI Sniper Tank. Hold fire 3s to lock on (cannot target enemies in cover) and fire a hyper-fast shot. In cover, fires 1/sec for 10 guaranteed shots (max 2 target switches before relocking, 30 base dmg). Unlocked at 500 Sniper kills.'
+    },
     // ==========================================
     // CAMPAIGN BOSS UNLOCK TANKS (Every 5 Worlds)
     // ==========================================
@@ -1442,6 +1461,21 @@ window.BTW = window.BTW || {};
       bounces: 1,
       range: 10.5
     },
+    '9': {
+      type: 'sniper',
+      name: 'Sniper Tank',
+      hullColor: '#1e3a2f',
+      trimColor: '#10b981',
+      turretColor: '#34d399',
+      weaponType: 'sniper_rifle',
+      useCamo: true,
+      hp: 135,
+      damage: 30,
+      fireRate: 0.5,
+      speed: 2.75,
+      coins: 70,
+      range: 18.0
+    },
     '4': {
       type: 'heavy',
       name: 'Heavy Bruiser',
@@ -1516,6 +1550,21 @@ window.BTW = window.BTW || {};
       coins: 65,
       bounces: 1,
       range: 10.5
+    },
+    '9': {
+      type: 'sniper',
+      name: 'Sniper Tank',
+      hullColor: '#1e3a2f',
+      trimColor: '#10b981',
+      turretColor: '#34d399',
+      weaponType: 'sniper_rifle',
+      useCamo: true,
+      hp: 135,
+      damage: 30,
+      fireRate: 0.5,
+      speed: 2.75,
+      coins: 70,
+      range: 18.0
     },
     'B': {
       type: 'bulldozer',
@@ -1879,6 +1928,44 @@ window.BTW = window.BTW || {};
       fireRate: 1.1,
       speed: 3.0,
       range: 11.5
+    },
+    bunker_builder: {
+      id: 'bunker_builder',
+      code: 'B',
+      name: 'Bunker Engineer',
+      role: 'support_builder',
+      roleTag: 'BUNKER',
+      buildType: 'pillbox_slit',
+      weaponType: 'cannon',
+      weaponLabel: 'Defense Carbine',
+      hullColor: '#d97706',
+      trimColor: '#78350f',
+      turretColor: '#fbbf24',
+      hp: 175,
+      maxHp: 175,
+      damage: 16,
+      fireRate: 0.9,
+      speed: 3.1,
+      range: 11.0
+    },
+    wall_builder: {
+      id: 'wall_builder',
+      code: 'W',
+      name: 'Barricade Engineer',
+      role: 'support_builder',
+      roleTag: 'WALL',
+      buildType: 'peek_wall',
+      weaponType: 'cannon',
+      weaponLabel: 'Defense Carbine',
+      hullColor: '#64748b',
+      trimColor: '#334155',
+      turretColor: '#94a3b8',
+      hp: 190,
+      maxHp: 190,
+      damage: 16,
+      fireRate: 0.9,
+      speed: 3.0,
+      range: 11.0
     }
   };
 
@@ -3611,20 +3698,24 @@ window.BTW = window.BTW || {};
     }
   };
 
-  function buildTerritoryWarMap() {
-    const cols = 250;
-    const rows = 120;
+  function buildTerritoryWarMap(mapScale = 1.0) {
+    const S = Math.max(0.4, Math.min(2.0, Number(mapScale) || 1.0));
+    const cols = Math.round(250 * S);
+    const rows = Math.round(120 * S);
+    const sx = (v) => Math.max(1, Math.min(cols - 2, Math.round(v * S)));
+    const sz = (v) => Math.max(1, Math.min(rows - 2, Math.round(v * S)));
     const grid = Array.from({ length: rows }, () => new Array(cols).fill('.'));
 
     // Helper: draw open-field garrison strongpoint (HLL / Dynasty Warriors style)
-    // Open 360-degree approach for tanks with corner sandbag revetments and supply caches
     function addOpenFieldGarrison(cx, cz, radius) {
-      const minC = Math.max(2, Math.floor(cx - radius));
-      const maxC = Math.min(cols - 3, Math.floor(cx + radius));
-      const minR = Math.max(2, Math.floor(cz - radius));
-      const maxR = Math.min(rows - 3, Math.floor(cz + radius));
+      const scx = cx * S;
+      const scz = cz * S;
+      const srad = Math.max(4, radius * S);
+      const minC = Math.max(2, Math.floor(scx - srad));
+      const maxC = Math.min(cols - 3, Math.floor(scx + srad));
+      const minR = Math.max(2, Math.floor(scz - srad));
+      const maxR = Math.min(rows - 3, Math.floor(scz + srad));
 
-      // Corner sandbag revetments '=' for tactical hull-down cover without blocking tank paths
       const cornerOffsets = [
         [minR + 1, minC + 1],
         [minR + 1, maxC - 1],
@@ -3639,9 +3730,8 @@ window.BTW = window.BTW || {};
         }
       }
 
-      // Interior destructible supply crates & explosive barrels
-      const midR = Math.floor(cz);
-      const midC = Math.floor(cx);
+      const midR = Math.floor(scz);
+      const midC = Math.floor(scx);
       if (midR - 2 > 1 && midC - 2 > 1) grid[midR - 2][midC - 2] = 'C';
       if (midR + 2 < rows - 2 && midC + 2 < cols - 2) grid[midR + 2][midC + 2] = 'C';
       if (midR - 2 > 1 && midC + 2 < cols - 2) grid[midR - 2][midC + 2] = 'X';
@@ -3657,80 +3747,67 @@ window.BTW = window.BTW || {};
       grid[r][cols - 1] = '#';
     }
 
-    // 2. Open Natural Stream / River Fords in Midfield (cols 124..126)
-    // Wide open land bridges: rows 10..38, 48..74, 86..110 are completely OPEN FIELD '.'!
-    // Natural shallow water only in two small scenic stretches:
-    for (let r = 38; r <= 48; r++) {
-      grid[r][124] = '~'; grid[r][125] = '~';
+    // 2. Open Natural Stream / River Fords in Midfield
+    const midC0 = Math.floor(cols * 0.5) - 1;
+    const midC1 = Math.floor(cols * 0.5);
+    for (let r = sz(38); r <= sz(48); r++) {
+      grid[r][midC0] = '~'; grid[r][midC1] = '~';
     }
-    for (let r = 74; r <= 86; r++) {
-      grid[r][124] = '~'; grid[r][125] = '~';
+    for (let r = sz(74); r <= sz(86); r++) {
+      grid[r][midC0] = '~'; grid[r][midC1] = '~';
     }
 
-    // 3. West Allied Citadel Staging Camp (cols 8..28, rows 46..76)
-    // Open forward base with low sandbags and wide open exits facing North, East, and South
-    for (let c = 10; c <= 26; c += 4) {
-      grid[46][c] = '='; grid[46][c+1] = '=';
-      grid[76][c] = '='; grid[76][c+1] = '=';
+    // 3. West Allied Citadel Staging Camp
+    for (let c = sx(10); c <= sx(26); c += Math.max(2, Math.round(4 * S))) {
+      grid[sz(46)][c] = '='; if (c + 1 < cols - 1) grid[sz(46)][c + 1] = '=';
+      grid[sz(76)][c] = '='; if (c + 1 < cols - 1) grid[sz(76)][c + 1] = '=';
     }
-    for (let r = 50; r <= 72; r += 6) {
-      grid[r][8] = '=';
-      grid[r][28] = '=';
+    for (let r = sz(50); r <= sz(72); r += Math.max(3, Math.round(6 * S))) {
+      grid[r][sx(8)] = '=';
+      grid[r][sx(28)] = '=';
     }
-    // Allied supply crates & fuel depot
-    grid[56][14] = 'C'; grid[56][15] = 'C'; grid[57][14] = 'C';
-    grid[64][14] = 'X'; grid[64][15] = 'C';
-    grid[56][22] = 'C'; grid[64][22] = 'X';
+    grid[sz(56)][sx(14)] = 'C'; grid[sz(56)][sx(15)] = 'C'; grid[sz(57)][sx(14)] = 'C';
+    grid[sz(64)][sx(14)] = 'X'; grid[sz(64)][sx(15)] = 'C';
+    grid[sz(56)][sx(22)] = 'C'; grid[sz(64)][sx(22)] = 'X';
 
-    // 4. East Enemy Citadel Staging Camp (cols 222..242, rows 46..76)
-    // Open hostile base with low sandbags and wide open exits facing West, North, and South
-    for (let c = 224; c <= 240; c += 4) {
-      grid[46][c] = '='; grid[46][c+1] = '=';
-      grid[76][c] = '='; grid[76][c+1] = '=';
+    // 4. East Enemy Citadel Staging Camp
+    for (let c = sx(224); c <= sx(240); c += Math.max(2, Math.round(4 * S))) {
+      grid[sz(46)][c] = '='; if (c + 1 < cols - 1) grid[sz(46)][c + 1] = '=';
+      grid[sz(76)][c] = '='; if (c + 1 < cols - 1) grid[sz(76)][c + 1] = '=';
     }
-    for (let r = 50; r <= 72; r += 6) {
-      grid[r][222] = '=';
-      grid[r][242] = '=';
+    for (let r = sz(50); r <= sz(72); r += Math.max(3, Math.round(6 * S))) {
+      grid[r][sx(222)] = '=';
+      grid[r][sx(242)] = '=';
     }
-    // Enemy supply crates & fuel depot
-    grid[56][234] = 'C'; grid[56][235] = 'C'; grid[57][234] = 'C';
-    grid[64][234] = 'X'; grid[64][235] = 'C';
-    grid[56][226] = 'C'; grid[64][226] = 'X';
+    grid[sz(56)][sx(234)] = 'C'; grid[sz(56)][sx(235)] = 'C'; grid[sz(57)][sx(234)] = 'C';
+    grid[sz(64)][sx(234)] = 'X'; grid[sz(64)][sx(235)] = 'C';
+    grid[sz(56)][sx(226)] = 'C'; grid[sz(64)][sx(226)] = 'X';
 
-    // 5. Open Field Garrisons (9 Scattered Tactical Strongpoints)
-    // Allied Forward Bases:
-    addOpenFieldGarrison(62.5, 28.5, 7.0);   // 1) Tiger Redoubt (North Plains)
-    addOpenFieldGarrison(62.5, 91.5, 7.0);   // 2) Dragon Bastion (South Valley)
+    // 5. Open Field Garrisons
+    addOpenFieldGarrison(62.5, 28.5, 7.0);
+    addOpenFieldGarrison(62.5, 91.5, 7.0);
+    addOpenFieldGarrison(96.5, 60.0, 7.5);
+    addOpenFieldGarrison(125.5, 24.0, 7.0);
+    addOpenFieldGarrison(125.5, 60.0, 9.5);
+    addOpenFieldGarrison(125.5, 96.0, 7.0);
+    addOpenFieldGarrison(154.5, 60.0, 7.5);
+    addOpenFieldGarrison(188.5, 28.5, 7.0);
+    addOpenFieldGarrison(188.5, 91.5, 7.0);
 
-    // Contested Open Midfield:
-    addOpenFieldGarrison(96.5, 60.0, 7.5);   // 3) Riverhead Bastion (West Camp)
-    addOpenFieldGarrison(125.5, 24.0, 7.0);  // 4) North Ridge Fort (Windmill Plateau)
-    addOpenFieldGarrison(125.5, 60.0, 9.5);  // 5) Central Great Citadel (Grand Crossroads)
-    addOpenFieldGarrison(125.5, 96.0, 7.0);  // 6) Sunken Marsh Fort (South Basin)
-    addOpenFieldGarrison(154.5, 60.0, 7.5);  // 7) Iron Bridge Redoubt (East Depot)
-
-    // Enemy Forward Bases:
-    addOpenFieldGarrison(188.5, 28.5, 7.0);  // 8) Falcon Gate Fort (North Outpost)
-    addOpenFieldGarrison(188.5, 91.5, 7.0);  // 9) Viper Redoubt (South Bastion)
-
-    // 6. Natural Open-Field Cover (Ruined Farmsteads, Sandbags, & Caches)
-    // Dispersed organic cover across the wide battlefield (no continuous wall lines)
+    // 6. Natural Open-Field Cover
     const fieldFeatures = [
-      // North Field
       [42, 20, '='], [43, 20, '='], [44, 20, 'C'],
       [82, 36, '='], [83, 36, '='], [84, 36, 'X'],
       [108, 16, 'C'], [109, 16, 'C'], [110, 16, '='],
       [145, 34, '='], [146, 34, '='], [147, 34, 'X'],
       [172, 18, '='], [173, 18, '='], [174, 18, 'C'],
       [208, 36, '='], [209, 36, '='], [210, 36, 'X'],
-      // Center Plains
       [48, 62, '='], [49, 62, 'C'],
       [78, 54, '='], [79, 54, '='], [80, 54, 'C'],
       [112, 70, '='], [113, 70, '='], [114, 70, 'X'],
       [138, 50, '='], [139, 50, '='], [140, 50, 'C'],
       [170, 68, '='], [171, 68, '='], [172, 68, 'X'],
       [202, 58, '='], [203, 58, 'C'],
-      // South Valley
       [42, 102, '='], [43, 102, '='], [44, 102, 'C'],
       [82, 84, '='], [83, 84, '='], [84, 84, 'X'],
       [108, 104, 'C'], [109, 104, 'C'], [110, 104, '='],
@@ -3739,15 +3816,76 @@ window.BTW = window.BTW || {};
       [208, 84, '='], [209, 84, '='], [210, 84, 'X']
     ];
     for (const [fc, fr, ftype] of fieldFeatures) {
-      if (fr >= 1 && fr < rows - 1 && fc >= 1 && fc < cols - 1) {
-        grid[fr][fc] = ftype;
+      const cc = sx(fc);
+      const rr = sz(fr);
+      if (rr >= 1 && rr < rows - 1 && cc >= 1 && cc < cols - 1) {
+        grid[rr][cc] = ftype;
       }
     }
 
     return grid.map(row => row.join(''));
   }
 
-  const TERRITORY_WAR_MAP = buildTerritoryWarMap();
+  function buildTerritoryWarMapDef(mapScale = 1.0) {
+    const S = Math.max(0.4, Math.min(2.0, Number(mapScale) || 1.0));
+    const cols = Math.round(250 * S);
+    const rows = Math.round(120 * S);
+    const mapGrid = buildTerritoryWarMap(S);
+    return {
+      id: 'territory_war',
+      isTerritory: true,
+      mapScale: S,
+      name: `Frontline Bastion (${cols}×${rows})`,
+      biome: 'city',
+      desc: `${cols}×${rows} Frontline Territory Warzone. Continuous wave warfare, Allied & Enemy Citadel Cores, and hex-grid control.`,
+      coreRadius: 4.2,
+      spawns: [
+        [24.5 * S, 24.0 * S], [24.5 * S, 28.0 * S],
+        [24.5 * S, 58.5 * S], [24.5 * S, 62.5 * S],
+        [24.5 * S, 92.0 * S], [24.5 * S, 96.0 * S]
+      ],
+      enemySpawns: [
+        [225.5 * S, 24.0 * S], [225.5 * S, 28.0 * S],
+        [225.5 * S, 58.5 * S], [225.5 * S, 62.5 * S],
+        [225.5 * S, 92.0 * S], [225.5 * S, 96.0 * S]
+      ],
+      cores: {
+        allied: {
+          x: 16.5 * S, z: 60.5 * S, maxHp: 8000,
+          defenses: [
+            { type: 'pillbox', ox: 12.0 * S, oz: -8.0 * S },
+            { type: 'pillbox', ox: 12.0 * S, oz: 8.0 * S },
+            { type: 'fortress_artillery', ox: -4.0 * S, oz: 0 }
+          ]
+        },
+        enemy: {
+          x: 233.5 * S, z: 60.5 * S, maxHp: 8000,
+          defenses: [
+            { type: 'pillbox', ox: -12.0 * S, oz: -8.0 * S },
+            { type: 'pillbox', ox: -12.0 * S, oz: 8.0 * S },
+            { type: 'fortress_artillery', ox: 4.0 * S, oz: 0 }
+          ]
+        }
+      },
+      backlineArtillery: {
+        allied: [
+          { type: 'heavy_siege_battery', x: 14.5 * S, z: 20.0 * S, name: 'Allied North Battery', sector: 'north' },
+          { type: 'heavy_siege_battery', x: 14.5 * S, z: 46.0 * S, name: 'Allied Mid-North Battery', sector: 'center' },
+          { type: 'heavy_siege_battery', x: 14.5 * S, z: 74.0 * S, name: 'Allied Mid-South Battery', sector: 'center' },
+          { type: 'heavy_siege_battery', x: 14.5 * S, z: 100.0 * S, name: 'Allied South Battery', sector: 'south' }
+        ],
+        enemy: [
+          { type: 'heavy_siege_battery', x: 235.5 * S, z: 20.0 * S, name: 'Enemy North Battery', sector: 'north' },
+          { type: 'heavy_siege_battery', x: 235.5 * S, z: 46.0 * S, name: 'Enemy Mid-North Battery', sector: 'center' },
+          { type: 'heavy_siege_battery', x: 235.5 * S, z: 74.0 * S, name: 'Enemy Mid-South Battery', sector: 'center' },
+          { type: 'heavy_siege_battery', x: 235.5 * S, z: 100.0 * S, name: 'Enemy South Battery', sector: 'south' }
+        ]
+      },
+      map: mapGrid
+    };
+  }
+
+  const TERRITORY_WAR_MAP = buildTerritoryWarMap(1.0);
 
   const TERRITORY_WAR_MAP_DEF = {
     id: 'territory_war',
@@ -4655,7 +4793,7 @@ window.BTW = window.BTW || {};
       'scatter_bastion', 'seeker_quad', 'iron_vulcan',
       'titan_detonator', 'bulldozer', 'calliope', 'trapper',
       'tiger', 't34_85', 'siege_tank',
-      'ai_patrol', 'ai_raider', 'ai_ricochet', 'ai_bruiser', 'ai_missile', 'ai_laser', 'ai_commando',
+      'ai_patrol', 'ai_raider', 'ai_ricochet', 'ai_bruiser', 'ai_missile', 'ai_laser', 'ai_commando', 'ai_sniper',
       'campaign_w5', 'campaign_w10', 'campaign_w15', 'campaign_w20', 'campaign_w25', 'campaign_w30', 'campaign_w35', 'ninja', 'teleporter', 'burst_striker',
       'phantom_recon', 'crimson_vanguard', 'obsidian_colossus', 'apex_predator', 'tempest_striker'
     ],
@@ -5037,6 +5175,20 @@ window.BTW = window.BTW || {};
         damageReduction: 0.06,
         reflectionChance: 0.08,
         comments: 'Captured AI Elite Commando'
+      },
+      ai_sniper: {
+        sheetName: 'Sniper Tank',
+        health: 135,
+        damageMult: 1.0,
+        shotSpeedMult: 2.0,
+        fireRateMult: 1.0,
+        turnSpeedMult: 1.15,
+        speedMult: 1.0,
+        critChanceMult: 1.25,
+        critDamageMult: 1.7,
+        damageReduction: 0.02,
+        reflectionChance: 0.04,
+        comments: 'Captured AI Sniper Tank (3s lock-on, 2s x5 guaranteed shots from cover)'
       },
       campaign_w5: {
         sheetName: 'Potion Tank',
@@ -5497,6 +5649,7 @@ window.BTW = window.BTW || {};
     COLOSSAL_MAP,
     TERRITORY_WAR_MAP,
     buildTerritoryWarMap,
+    buildTerritoryWarMapDef,
     TERRITORY_WAR_MAP_DEF,
     SUPPORT_TANKS,
     BATTLE_TANKS_POOL,

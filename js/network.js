@@ -70,22 +70,41 @@ window.BTW = window.BTW || {};
       };
     }
 
+    getPeerOptions() {
+      return {
+        debug: 1,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:global.stun.twilio.com:3478' },
+            {
+              urls: 'turn:openrelay.metered.ca:80',
+              username: 'openrelayproject',
+              credential: 'openrelayproject'
+            },
+            {
+              urls: 'turn:openrelay.metered.ca:443',
+              username: 'openrelayproject',
+              credential: 'openrelayproject'
+            },
+            {
+              urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+              username: 'openrelayproject',
+              credential: 'openrelayproject'
+            }
+          ]
+        }
+      };
+    }
+
     // Host a persistent squad lobby
     hostSquad(mode = 'coop', onCreated, onError, lobbyName = '') {
       this.cleanup();
       const code = this.generateRoomCode();
       const peerId = 'btw-duel-' + code;
 
-      const peerOpts = {
-        debug: 1,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:global.stun.twilio.com:3478' }
-          ]
-        }
-      };
+      const peerOpts = this.getPeerOptions();
       try {
         this.peer = new Peer(peerId, peerOpts);
       } catch (err) {
@@ -105,7 +124,18 @@ window.BTW = window.BTW || {};
       this.registerLobby();
       this.startLobbyHeartbeat();
 
+      let hostSettled = false;
+      const hostTimer = setTimeout(() => {
+        if (hostSettled) return;
+        hostSettled = true;
+        this.cleanup();
+        if (onError) onError(new Error('Timed out reaching matchmaking server. Check your mobile internet connection.'));
+      }, 12000);
+
       this.peer.on('open', () => {
+        if (hostSettled) return;
+        hostSettled = true;
+        clearTimeout(hostTimer);
         this.connected = true;
         this.inParty = true;
         this.partyMembers = [
@@ -127,6 +157,8 @@ window.BTW = window.BTW || {};
       });
 
       this.peer.on('error', (err) => {
+        clearTimeout(hostTimer);
+        hostSettled = true;
         console.error('Host peer error:', err);
         if (!this.connected) {
           this.inParty = false;
@@ -375,16 +407,7 @@ window.BTW = window.BTW || {};
       const cleanCode = (roomCode || '').trim().toUpperCase();
       const targetPeerId = 'btw-duel-' + cleanCode;
 
-      const peerOpts = {
-        debug: 1,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:global.stun.twilio.com:3478' }
-          ]
-        }
-      };
+      const peerOpts = this.getPeerOptions();
       try {
         this.peer = new Peer(peerOpts);
       } catch (err) {
@@ -399,8 +422,8 @@ window.BTW = window.BTW || {};
         if (settled) return;
         settled = true;
         this.cleanup();
-        if (onError) onError(new Error('Timed out connecting to room ' + cleanCode + '. Verify the code and that both networks allow WebRTC.'));
-      }, 12000);
+        if (onError) onError(new Error('Timed out connecting to room ' + cleanCode + '. Verify the code and your mobile network connection.'));
+      }, 18000);
 
       this.peer.on('open', () => {
         const conn = this.peer.connect(targetPeerId, { reliable: true });
@@ -911,8 +934,13 @@ window.BTW = window.BTW || {};
     }
 
     getLobbyApiBase() {
-      if (typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol)) {
-        return window.location.origin;
+      if (typeof window !== 'undefined') {
+        if (window.BTW_LOBBY_SERVER) return String(window.BTW_LOBBY_SERVER).replace(/\/+$/, '');
+        const isNativeCapacitor = !!(window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform()));
+        if (isNativeCapacitor) return '';
+        if (window.location && /^https?:$/i.test(window.location.protocol)) {
+          return window.location.origin;
+        }
       }
       return '';
     }

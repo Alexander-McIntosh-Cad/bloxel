@@ -26,6 +26,7 @@ window.BTW = window.BTW || {};
       this.simSpeed = 1.0;
       this.simTime = 0;
       this.simMode = 'standard'; // 'standard' | 'tactical'
+      this.isDeleteMode = false;
       
       // Camera
       this.camTargetX = 47.5;
@@ -119,6 +120,30 @@ window.BTW = window.BTW || {};
           damage: 0,
           color: '#2a9d8f',
           desc: 'Blocks tanks, bullets fly over'
+        },
+        {
+          key: 'bunker_slit',
+          name: 'Bunker Port',
+          category: 'obstacle',
+          char: 'B',
+          icon: '🛡️',
+          weaponLabel: 'ONE-WAY SLIT',
+          hp: 2500,
+          damage: 0,
+          color: '#fbbf24',
+          desc: 'One-way firing hole block for selected team (60° arc)'
+        },
+        {
+          key: 'bunker_structure',
+          name: 'Full Bunker',
+          category: 'obstacle',
+          char: 'U',
+          icon: '🏰',
+          weaponLabel: 'BUNKER STRUCTURE',
+          hp: 2500,
+          damage: 0,
+          color: '#d97706',
+          desc: 'Places a complete bunker (firing port + armored side walls)'
         }
       ];
 
@@ -163,6 +188,31 @@ window.BTW = window.BTW || {};
           hullStyle: e.hullStyle || 'standard',
           isBoss: !!e.isBoss,
           def: e
+        });
+      }
+
+      const sup = (window.BTW.Data && window.BTW.Data.SUPPORT_TANKS) || {};
+      for (const sKey of ['bunker_builder', 'wall_builder']) {
+        const b = sup[sKey];
+        if (!b) continue;
+        this.enemyUnits.push({
+          key: b.id,
+          name: b.name,
+          category: 'enemy',
+          role: b.role,
+          weaponLabel: b.weaponLabel || 'COVER ENGINEER',
+          weaponType: b.weaponType || 'cannon',
+          hullColor: b.hullColor,
+          trimColor: b.trimColor,
+          turretColor: b.turretColor,
+          hp: b.hp,
+          damage: b.damage,
+          fireRate: b.fireRate,
+          speed: b.speed,
+          scale: b.scale || 1.0,
+          hullStyle: b.hullStyle || 'standard',
+          isBoss: false,
+          def: b
         });
       }
     }
@@ -388,6 +438,8 @@ window.BTW = window.BTW || {};
           <div class="sim-top-actions">
             <button id="sim-btn-mode" class="btn btn-sm sim-compact-btn ${this.simMode === 'tactical' ? 'btn-blue' : 'btn-dark'}" title="Toggle Simulator Mode: Standard vs Tactical Elite">${this.simMode === 'tactical' ? '⚡ ELITE' : '⚙️ STD'}</button>
             <button id="sim-btn-map" class="btn btn-dark btn-sm sim-icon-btn" title="Select Arena Map">🗺️</button>
+            <button id="sim-btn-saves" class="btn btn-dark btn-sm sim-icon-btn" title="Save / Load Battle Setups (10 Slots)">💾</button>
+            <button id="sim-btn-delete" class="btn btn-dark btn-sm sim-icon-btn" title="Selective Delete Mode (Click or Drag to Remove)">🧹</button>
             <button id="sim-btn-clear" class="btn btn-dark btn-sm sim-icon-btn" title="Clear all placed units">🗑️</button>
             <button id="sim-btn-reset-cam-top" class="btn btn-dark btn-sm sim-icon-btn" title="Reset Camera (R)">🎯</button>
             <button id="sim-btn-speed" class="btn btn-dark btn-sm sim-compact-btn" style="display:none;" title="Simulation Speed">⏩ 1X</button>
@@ -406,6 +458,17 @@ window.BTW = window.BTW || {};
               <button id="sim-map-close" class="btn btn-dark btn-sm" title="Close">✕</button>
             </div>
             <div id="sim-map-grid" class="sim-map-grid"></div>
+          </div>
+        </div>
+
+        <!-- 10-Slot Save / Load Battle Setup Modal -->
+        <div id="sim-saves-modal" class="sim-victory-modal" style="display:none;">
+          <div class="sim-map-panel-card" style="max-width:560px; width:94%;">
+            <div class="sim-map-panel-header">
+              <h3>💾 SIM SAVES (10 SLOTS)</h3>
+              <button id="sim-saves-close" class="btn btn-dark btn-sm" title="Close">✕</button>
+            </div>
+            <div id="sim-saves-list" style="display:flex; flex-direction:column; gap:7px; max-height:62vh; overflow-y:auto; padding:4px 2px;"></div>
           </div>
         </div>
 
@@ -578,6 +641,7 @@ window.BTW = window.BTW || {};
           `;
 
           card.addEventListener('click', () => {
+            this.setDeleteMode(false);
             this.selectedUnitKey = u.key;
             this.selectedCategory = 'obstacle';
             window.BTW.Audio.uiClick();
@@ -624,6 +688,7 @@ window.BTW = window.BTW || {};
         }
 
         card.addEventListener('click', () => {
+          this.setDeleteMode(false);
           this.selectedUnitKey = u.key;
           this.selectedCategory = u.category;
           this.selectedVariantId = null;
@@ -953,6 +1018,14 @@ window.BTW = window.BTW || {};
       const btnReset = document.getElementById('sim-btn-reset');
       if (btnReset) btnReset.addEventListener('click', () => this.stopSimulation(true));
 
+      const btnDelete = document.getElementById('sim-btn-delete');
+      if (btnDelete) {
+        btnDelete.addEventListener('click', () => {
+          this.setDeleteMode(!this.isDeleteMode);
+          window.BTW.Audio.uiClick();
+        });
+      }
+
       const btnClear = document.getElementById('sim-btn-clear');
       if (btnClear) {
         btnClear.addEventListener('click', () => {
@@ -1041,6 +1114,28 @@ window.BTW = window.BTW || {};
       const btnResetCamTop = document.getElementById('sim-btn-reset-cam-top');
       if (btnResetCamTop) btnResetCamTop.addEventListener('click', () => this.resetCamera());
 
+      const btnSaves = document.getElementById('sim-btn-saves');
+      const savesModal = document.getElementById('sim-saves-modal');
+      const savesClose = document.getElementById('sim-saves-close');
+      if (btnSaves && savesModal) {
+        btnSaves.addEventListener('click', () => {
+          this.renderSaveSlotsModal();
+          savesModal.style.display = 'flex';
+          window.BTW.Audio.uiClick();
+        });
+      }
+      if (savesClose && savesModal) {
+        savesClose.addEventListener('click', () => {
+          savesModal.style.display = 'none';
+          window.BTW.Audio.uiClick();
+        });
+      }
+      if (savesModal) {
+        savesModal.addEventListener('click', (e) => {
+          if (e.target === savesModal) savesModal.style.display = 'none';
+        });
+      }
+
       // Victory actions
       const vicRematch = document.getElementById('sim-vic-rematch');
       if (vicRematch) vicRematch.addEventListener('click', () => this.startSimulation());
@@ -1125,7 +1220,16 @@ window.BTW = window.BTW || {};
         this.updateMouseWorld(e);
 
         if (!this.isDraggingCam && e.button === 0 && this.state === 'placement') {
-          this.handlePlacementClick();
+          this.isDragPlacing = true;
+          this.lastPlacedCell = null;
+          if (this.isDeleteMode) {
+            this.handleDeleteClick();
+          } else {
+            this.handlePlacementClick();
+          }
+          if (this.mouseWorld && this.mouseWorld.valid) {
+            this.lastPlacedCell = { col: Math.floor(this.mouseWorld.x), row: Math.floor(this.mouseWorld.z) };
+          }
         } else if (e.button === 2 && this.state === 'placement') {
           this.handleDeleteClick();
         }
@@ -1134,6 +1238,8 @@ window.BTW = window.BTW || {};
       window.addEventListener('mouseup', (e) => {
         this.isMouseDown = false;
         this.isDraggingCam = false;
+        this.isDragPlacing = false;
+        this.lastPlacedCell = null;
       });
 
       window.addEventListener('mousemove', (e) => {
@@ -1150,6 +1256,33 @@ window.BTW = window.BTW || {};
 
         // Raycast ground position
         this.updateMouseWorld(e);
+
+        // Drag-place or drag-delete units/obstacles across cells while holding left mouse button in placement mode
+        if (this.isMouseDown && this.isDragPlacing && !this.isDraggingCam && this.state === 'placement' && this.mouseWorld && this.mouseWorld.valid) {
+          const targetCol = Math.floor(this.mouseWorld.x);
+          const targetRow = Math.floor(this.mouseWorld.z);
+          const applyAtCell = (c, r) => {
+            if (this.isDeleteMode) {
+              this.handleDeleteAt(c + 0.5, r + 0.5);
+            } else {
+              this.handlePlacementAt(c, r);
+            }
+          };
+          if (!this.lastPlacedCell) {
+            applyAtCell(targetCol, targetRow);
+            this.lastPlacedCell = { col: targetCol, row: targetRow };
+          } else if (targetCol !== this.lastPlacedCell.col || targetRow !== this.lastPlacedCell.row) {
+            const dc = targetCol - this.lastPlacedCell.col;
+            const dr = targetRow - this.lastPlacedCell.row;
+            const steps = Math.max(Math.abs(dc), Math.abs(dr));
+            for (let i = 1; i <= steps; i++) {
+              const sc = Math.round(this.lastPlacedCell.col + (dc * i) / steps);
+              const sr = Math.round(this.lastPlacedCell.row + (dr * i) / steps);
+              applyAtCell(sc, sr);
+            }
+            this.lastPlacedCell = { col: targetCol, row: targetRow };
+          }
+        }
       });
 
       canvas.addEventListener('wheel', (e) => {
@@ -1248,32 +1381,49 @@ window.BTW = window.BTW || {};
 
     handlePlacementClick() {
       if (!this.mouseWorld.valid) return;
-      const gx = Math.floor(this.mouseWorld.x) + 0.5;
-      const gz = Math.floor(this.mouseWorld.z) + 0.5;
+      this.handlePlacementAt(Math.floor(this.mouseWorld.x), Math.floor(this.mouseWorld.z));
+    }
+
+    handlePlacementAt(col, row) {
+      const gx = col + 0.5;
+      const gz = row + 0.5;
 
       // Check within map bounds
       if (!this.currentMapDef || !this.currentMapDef.map) return;
       const rows = this.currentMapDef.map.length;
       const cols = this.currentMapDef.map[0].length;
-      const col = Math.floor(gx);
-      const row = Math.floor(gz);
       if (col < 0 || col >= cols || row < 0 || row >= rows) return;
 
       if (this.selectedCategory === 'obstacle') {
         const obsDef = this.obstacleUnits.find((o) => o.key === this.selectedUnitKey) || this.obstacleUnits[0];
-        // Remove any tank at this cell
-        const unitIdx = this.placedUnits.findIndex((u) => Math.floor(u.x) === col && Math.floor(u.z) === row);
-        if (unitIdx !== -1) {
-          this.placedUnits.splice(unitIdx, 1);
-          this.updateCounts();
+        const simTeam = this.selectedTeam === 'red' ? 'player' : 'enemy';
+        const dir = this.selectedTeam === 'red' ? 1 : -1;
+        const setObstacleCell = (tc, tr, oType, oChar, extra = {}) => {
+          if (tc < 0 || tc >= cols || tr < 0 || tr >= rows) return;
+          const unitIdx = this.placedUnits.findIndex((u) => Math.floor(u.x) === tc && Math.floor(u.z) === tr);
+          if (unitIdx !== -1) {
+            this.placedUnits.splice(unitIdx, 1);
+            this.updateCounts();
+          }
+          this.placedObstacles.set(`${tc},${tr}`, {
+            col: tc,
+            row: tr,
+            type: oType,
+            char: oChar,
+            def: obsDef,
+            ...extra
+          });
+        };
+
+        if (obsDef.key === 'bunker_structure') {
+          setObstacleCell(col + dir, row, 'slit_cover', 'B', { team: simTeam, dirX: dir });
+          setObstacleCell(col, row - 1, 'bunker_brick', '=');
+          setObstacleCell(col, row + 1, 'bunker_brick', '=');
+        } else if (obsDef.key === 'bunker_slit') {
+          setObstacleCell(col, row, 'slit_cover', 'B', { team: simTeam, dirX: dir });
+        } else {
+          setObstacleCell(col, row, obsDef.key, obsDef.char);
         }
-        this.placedObstacles.set(`${col},${row}`, {
-          col,
-          row,
-          type: obsDef.key,
-          char: obsDef.char,
-          def: obsDef
-        });
         window.BTW.Audio.uiClick();
         return;
       }
@@ -1350,18 +1500,29 @@ window.BTW = window.BTW || {};
       this.updateCounts();
     }
 
+    setDeleteMode(active) {
+      this.isDeleteMode = Boolean(active);
+      const btnDelete = document.getElementById('sim-btn-delete');
+      if (btnDelete) {
+        btnDelete.classList.toggle('btn-red', this.isDeleteMode);
+        btnDelete.classList.toggle('btn-dark', !this.isDeleteMode);
+      }
+    }
+
     handleDeleteClick() {
       if (!this.mouseWorld.valid) return;
-      const col = Math.floor(this.mouseWorld.x);
-      const row = Math.floor(this.mouseWorld.z);
+      this.handleDeleteAt(this.mouseWorld.x, this.mouseWorld.z);
+    }
+
+    handleDeleteAt(gx, gz) {
+      const col = Math.floor(gx);
+      const row = Math.floor(gz);
       const obsKey = `${col},${row}`;
       if (this.placedObstacles && this.placedObstacles.has(obsKey)) {
         this.placedObstacles.delete(obsKey);
         window.BTW.Audio.uiClick();
         return;
       }
-      const gx = this.mouseWorld.x;
-      const gz = this.mouseWorld.z;
       const idx = this.placedUnits.findIndex((u) => Math.hypot(u.x - gx, u.z - gz) < 0.85);
       if (idx !== -1) {
         this.placedUnits.splice(idx, 1);
@@ -1371,6 +1532,7 @@ window.BTW = window.BTW || {};
     }
 
     startSimulation() {
+      this.setDeleteMode(false);
       const redUnits = this.placedUnits.filter((u) => u.team === 'red');
       const blueUnits = this.placedUnits.filter((u) => u.team === 'blue');
 
@@ -1382,6 +1544,14 @@ window.BTW = window.BTW || {};
       // Hide drawer, show speed button & unit health %
       const drawer = document.getElementById('sim-drawer');
       const btnSpeed = document.getElementById('sim-btn-speed');
+      const btnDelete = document.getElementById('sim-btn-delete');
+      if (btnDelete) {
+        btnDelete.addEventListener('click', () => {
+          this.setDeleteMode(!this.isDeleteMode);
+          window.BTW.Audio.uiClick();
+        });
+      }
+
       const btnClear = document.getElementById('sim-btn-clear');
       const btnPlay = document.getElementById('sim-btn-play');
       const btnReset = document.getElementById('sim-btn-reset');
@@ -1419,6 +1589,14 @@ window.BTW = window.BTW || {};
 
       const drawer = document.getElementById('sim-drawer');
       const btnSpeed = document.getElementById('sim-btn-speed');
+      const btnDelete = document.getElementById('sim-btn-delete');
+      if (btnDelete) {
+        btnDelete.addEventListener('click', () => {
+          this.setDeleteMode(!this.isDeleteMode);
+          window.BTW.Audio.uiClick();
+        });
+      }
+
       const btnClear = document.getElementById('sim-btn-clear');
       const btnPlay = document.getElementById('sim-btn-play');
       const btnReset = document.getElementById('sim-btn-reset');
@@ -1464,6 +1642,25 @@ window.BTW = window.BTW || {};
               sim.grid[r][c] = { type: 'barrel', hp: 25, maxHp: 25 };
             } else if (obs.type === 'water') {
               sim.grid[r][c] = { type: 'water', hp: 9999, maxHp: 9999 };
+            } else if (obs.type === 'bunker_brick') {
+              sim.grid[r][c] = { type: 'brick', hp: 2500, maxHp: 2500 };
+            } else if (obs.type === 'slit_cover') {
+              const dir = obs.dirX || 1;
+              const oTeam = obs.team || 'player';
+              sim.grid[r][c] = { type: 'slit_cover', hp: 2500, maxHp: 2500, team: oTeam, dirX: dir };
+              if (!sim.coverSpots) sim.coverSpots = [];
+              sim.coverSpots.push({
+                id: `sim_cov_${c}_${r}`,
+                team: oTeam,
+                mode: 'slit',
+                hideX: c - dir + 0.5,
+                hideZ: r + 0.5,
+                peekX: c - dir + 0.5,
+                peekZ: r + 0.5,
+                dirX: dir,
+                wallTiles: [[c, r]],
+                occupant: null
+              });
             }
           }
         });
@@ -1477,9 +1674,9 @@ window.BTW = window.BTW || {};
       this.placedUnits.forEach((pUnit) => {
         const uDef = pUnit.def;
         const isHeavyRole = !!uDef.isBoss || uDef.hp >= 170 || uDef.hullStyle === 'heavy' || uDef.weaponType === 'bulldozer_blade';
-        const isArtilleryRole = uDef.weaponType === 'artillery' || uDef.weaponType === 'calliope_artillery' || uDef.weaponType === 'sniper' || uDef.weaponType === 'siege' || uDef.weaponType === 'detonator_cannon' || uDef.weaponType === 'laser' || uDef.key === 'mortar' || uDef.hullStyle === 'siege_tank' || (uDef.def && uDef.def.hullStyle === 'siege_tank');
+        const isArtilleryRole = uDef.weaponType === 'artillery' || uDef.weaponType === 'calliope_artillery' || uDef.weaponType === 'sniper' || uDef.weaponType === 'sniper_rifle' || uDef.weaponType === 'siege' || uDef.weaponType === 'detonator_cannon' || uDef.weaponType === 'laser' || uDef.key === 'mortar' || uDef.hullStyle === 'siege_tank' || (uDef.def && uDef.def.hullStyle === 'siege_tank');
         const isScoutRole = uDef.key === 'Q' || uDef.role === 'scout' || (uDef.def && uDef.def.role === 'scout');
-        const isSupportRole = !isScoutRole && (uDef.weaponType === 'heal_cannon' || uDef.weaponType === 'speed_buff' || uDef.weaponType === 'net_gun');
+        const isSupportRole = !isScoutRole && (uDef.weaponType === 'heal_cannon' || uDef.weaponType === 'speed_buff' || uDef.weaponType === 'net_gun' || uDef.role === 'support_builder' || (uDef.def && uDef.def.role === 'support_builder'));
         const isFlankerRole = !isHeavyRole && !isArtilleryRole && !isScoutRole && !isSupportRole && (uDef.speed >= 3.7 || uDef.weaponType === 'rapid' || uDef.weaponType === 'twin_mg_missile' || uDef.weaponType === 'gatling');
 
         // Effective firing range in simulator (prevents firing across the megamap)
@@ -1865,7 +2062,8 @@ window.BTW = window.BTW || {};
         let bestScore = -99999;
         opponents.forEach((opp) => {
           const d = Math.hypot(opp.x - tank.x, opp.z - tank.z);
-          const los = sim.hasLineOfSight(tank.x, tank.z, opp.x, opp.z, false);
+          const fTeam = (tank.team === 'red' || tank.team === 'player') ? 'player' : 'enemy';
+          const los = sim.hasLineOfSight(tank.x, tank.z, opp.x, opp.z, false, fTeam);
           let s = -d;
           if (d <= firingRange) s += 40;
           if (los) s += 20;
@@ -1882,7 +2080,8 @@ window.BTW = window.BTW || {};
         const dz = bestTarget.z - tank.z;
         const angleToTarget = Math.atan2(dz, dx);
         const dist = Math.hypot(dx, dz);
-        const clearLOS = sim.hasLineOfSight(tank.x, tank.z, bestTarget.x, bestTarget.z, false);
+        const fTeam = (tank.team === 'red' || tank.team === 'player') ? 'player' : 'enemy';
+        const clearLOS = sim.hasLineOfSight(tank.x, tank.z, bestTarget.x, bestTarget.z, false, fTeam);
 
         // Turret lead aiming with projectile flight-time prediction
         const leadT = Math.min(0.42, dist / 11.0);
@@ -2126,6 +2325,7 @@ window.BTW = window.BTW || {};
         }
 
         // Two-axis independent movement + collision resolution (enables smooth wall sliding)
+        this.applySniperBunkerSlot(sim, tank, dt);
         if (tank.netStuckTimer > 0 || tank.isSieged || (tank.siegeProgress || 0) > 0) {
           tank.vx = 0;
           tank.vz = 0;
@@ -2196,17 +2396,21 @@ window.BTW = window.BTW || {};
         const targetShootable = inFiringRange && (clearLOS || (canArcOver && dist >= 3.0));
 
         if (tank.weaponType !== 'bulldozer_blade' && targetShootable && primaryAimDiff < 0.28 && tank.fireCooldown <= 0 && !detonatorInFlight) {
-          let tRate = tank.fireRate;
-          if (isCrucioSieged) {
-            tRate = 1.11; // 3/10 shooting speed rating
-          }
-          const effRate = (tank.netStuckTimer > 0 || tank.netSlowTimer > 0) ? tRate * 0.5 : tRate;
-          tank.fireCooldown = 1.0 / Math.max(0.15, effRate);
+          if (tank.weaponType === 'sniper_rifle') {
+            this.fireSimSniper(sim, tank, bestTarget, bestTarget.x, bestTarget.z, dt);
+          } else {
+            let tRate = tank.fireRate;
+            if (isCrucioSieged) {
+              tRate = 1.11; // 3/10 shooting speed rating
+            }
+            const effRate = (tank.netStuckTimer > 0 || tank.netSlowTimer > 0) ? tRate * 0.5 : tRate;
+            tank.fireCooldown = 1.0 / Math.max(0.15, effRate);
 
-          sim.fireTankWeapon(tank, bestTarget.x, bestTarget.z, {
-            slot: 'primary',
-            projectileId: `sim_${tank.id}_${Date.now()}`
-          });
+            sim.fireTankWeapon(tank, bestTarget.x, bestTarget.z, {
+              slot: 'primary',
+              projectileId: `sim_${tank.id}_${Date.now()}`
+            });
+          }
         }
 
         // Secondary weapon firing (turreted, e.g. Tank 5 side missiles)
@@ -2248,7 +2452,8 @@ window.BTW = window.BTW || {};
 
         const halfFov = ((tank.fovDeg || 60) * Math.PI) / 360;
         const inFov = this.isInTurretFOV(tank, opp.x, opp.z, halfFov);
-        const hasLos = inFov && sim.hasLineOfSight(tank.x, tank.z, opp.x, opp.z, false);
+        const fTeam = (tank.team === 'red' || tank.team === 'player') ? 'player' : 'enemy';
+        const hasLos = inFov && sim.hasLineOfSight(tank.x, tank.z, opp.x, opp.z, false, fTeam);
 
         if (hasLos) {
           tank.knownEnemies.set(opp.id, {
@@ -3221,7 +3426,8 @@ window.BTW = window.BTW || {};
         const dx = bestTarget.x - tank.x;
         const dz = bestTarget.z - tank.z;
         const dist = Math.hypot(dx, dz);
-        const clearLOS = !!bestTarget.visibleNow && sim.hasLineOfSight(tank.x, tank.z, bestTarget.x, bestTarget.z, false);
+        const fTeam = (tank.team === 'red' || tank.team === 'player') ? 'player' : 'enemy';
+        const clearLOS = !!bestTarget.visibleNow && sim.hasLineOfSight(tank.x, tank.z, bestTarget.x, bestTarget.z, false, fTeam);
         const baseFiringRange = tank.maxFiringRange || (tank.role === 'artillery' ? 20.0 : 14.5);
         // In Tactical Elite mode, direct line of sight grants triple firing range
         const firingRange = clearLOS ? baseFiringRange * 3.0 : baseFiringRange;
@@ -3412,6 +3618,8 @@ window.BTW = window.BTW || {};
           tank.speed = (tank.baseSpeed || 3.8) * (dist > 4.0 ? 2.0 : 1.0);
         }
 
+        this.applySniperBunkerSlot(sim, tank, dt);
+
         // Two-axis movement + collision resolution
         tank.radius = 0.40 * (tank.scale || 1.0);
         const startX = tank.x;
@@ -3451,15 +3659,26 @@ window.BTW = window.BTW || {};
           && sim.bullets.includes(tank.activeDetonatorBullet);
 
         const ammoReady = (tank.ammoReloadTimer || 0) <= 0 && (tank.ammoShotsLeft === undefined || tank.ammoShotsLeft > 0);
+        if (tank.def && tank.def.role === 'support_builder' && typeof sim.buildTerritoryCover === 'function') {
+          if (tank.buildCooldown === undefined) tank.buildCooldown = 2.0;
+          tank.buildCooldown -= dt;
+          if (tank.buildCooldown <= 0) {
+            tank.buildCooldown = sim.buildTerritoryCover(tank) ? 5.5 : 1.5;
+          }
+        }
         if (tank.weaponType !== 'bulldozer_blade' && ammoReady && targetShootable && !ffBlocked && primaryAimDiff < 0.16 && tank.fireCooldown <= 0 && !detonatorInFlight) {
-          const tRate = isCrucioSieged ? 1.11 : tank.fireRate;
-          const effRate = (tank.netStuckTimer > 0 || tank.netSlowTimer > 0) ? tRate * 0.5 : tRate;
-          tank.fireCooldown = 1.0 / Math.max(0.15, effRate);
+          if (tank.weaponType === 'sniper_rifle') {
+            this.fireSimSniper(sim, tank, bestTarget, aimInfo.x, aimInfo.z, dt);
+          } else {
+            const tRate = isCrucioSieged ? 1.11 : tank.fireRate;
+            const effRate = (tank.netStuckTimer > 0 || tank.netSlowTimer > 0) ? tRate * 0.5 : tRate;
+            tank.fireCooldown = 1.0 / Math.max(0.15, effRate);
 
-          sim.fireTankWeapon(tank, aimInfo.x, aimInfo.z, {
-            slot: 'primary',
-            projectileId: `sim_tac_${tank.id}_${Date.now()}`
-          });
+            sim.fireTankWeapon(tank, aimInfo.x, aimInfo.z, {
+              slot: 'primary',
+              projectileId: `sim_tac_${tank.id}_${Date.now()}`
+            });
+          }
 
           if (tank.ammoShotsLeft !== undefined) {
             tank.ammoShotsLeft = Math.max(0, tank.ammoShotsLeft - 1);
@@ -3621,6 +3840,254 @@ window.BTW = window.BTW || {};
       }
     }
 
+    applySniperBunkerSlot(sim, tank, dt) {
+      if (!sim || !tank || tank.weaponType !== 'sniper_rifle' || !sim.coverSpots || sim.coverSpots.length === 0) return;
+      const myNorm = (tank.team === 'red' || tank.team === 'player') ? 'player' : 'enemy';
+      if (tank.assignedCoverSpot) {
+        const cs = tank.assignedCoverSpot;
+        const intact = cs.wallTiles && cs.wallTiles.some(([wc, wr]) => sim.getTile(wc, wr).type !== 'empty');
+        if (!intact || cs.occupant !== tank) {
+          if (cs.occupant === tank) cs.occupant = null;
+          tank.assignedCoverSpot = null;
+        }
+      }
+      if (!tank.assignedCoverSpot) {
+        let bestCs = null;
+        let bestCsD = Infinity;
+        for (const cs of sim.coverSpots) {
+          const csNorm = (cs.team === 'red' || cs.team === 'player') ? 'player' : 'enemy';
+          if (cs.occupant || csNorm !== myNorm) continue;
+          const intact = cs.wallTiles && cs.wallTiles.some(([wc, wr]) => sim.getTile(wc, wr).type !== 'empty');
+          if (!intact) continue;
+          const dCs = Math.hypot(cs.hideX - tank.x, cs.hideZ - tank.z);
+          if (dCs < bestCsD) {
+            bestCsD = dCs;
+            bestCs = cs;
+          }
+        }
+        if (bestCs) {
+          bestCs.occupant = tank;
+          tank.assignedCoverSpot = bestCs;
+        }
+      }
+      if (tank.assignedCoverSpot) {
+        const cs = tank.assignedCoverSpot;
+        const dToSlit = Math.hypot(cs.hideX - tank.x, cs.hideZ - tank.z);
+        if (dToSlit > 0.25) {
+          const angSlit = dToSlit > 0.55
+            ? this.getHuntingMoveAngle(sim, tank, cs.hideX, cs.hideZ)
+            : Math.atan2(cs.hideZ - tank.z, cs.hideX - tank.x);
+          tank.bodyAngle = this.rotateToward(tank.bodyAngle, angSlit, 10.0 * dt);
+          tank.vx = Math.cos(angSlit) * (tank.speed || 3.4);
+          tank.vz = Math.sin(angSlit) * (tank.speed || 3.4);
+        } else {
+          tank.vx = 0;
+          tank.vz = 0;
+          tank.inCoverBuff = true;
+        }
+      }
+    }
+
+    fireSimSniper(sim, tank, target, aimX, aimZ, dt) {
+      const inCov = typeof sim.isTankInCover === 'function' ? sim.isTankInCover(tank) : false;
+      if (inCov) {
+        if (tank.sniperCoverShotsLeft === undefined) tank.sniperCoverShotsLeft = 10;
+        if (tank.sniperTargetSwitches === undefined) tank.sniperTargetSwitches = 0;
+        if (tank.sniperCoverShotsLeft <= 0) {
+          tank.fireCooldown = 3.0;
+          tank.sniperCoverShotsLeft = 10;
+          tank.sniperTargetSwitches = 0;
+          tank.sniperCoverTarget = null;
+        } else {
+          if (target && tank.sniperCoverTarget && target !== tank.sniperCoverTarget) {
+            tank.sniperTargetSwitches++;
+            if (tank.sniperTargetSwitches > 2) {
+              tank.fireCooldown = 3.0;
+              tank.sniperCoverShotsLeft = 10;
+              tank.sniperTargetSwitches = 0;
+              tank.sniperCoverTarget = null;
+              return;
+            }
+          }
+          tank.sniperCoverTarget = target || tank.sniperCoverTarget;
+          tank.sniperCoverShotsLeft--;
+          tank.fireCooldown = tank.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+          if (tank.sniperCoverShotsLeft <= 0) {
+            tank.sniperTargetSwitches = 0;
+            tank.sniperCoverTarget = null;
+          }
+          sim.fireTankWeapon(tank, aimX, aimZ, { slot: 'primary', sniperTarget: target });
+        }
+      } else {
+        tank.sniperCoverShotsLeft = 10;
+        tank.sniperTargetSwitches = 0;
+        tank.sniperCoverTarget = null;
+        tank.sniperCharge = (tank.sniperCharge || 0) + dt;
+        if (tank.sniperCharge >= 3.0) {
+          tank.sniperCharge = 0;
+          tank.fireCooldown = 0.5;
+          sim.fireTankWeapon(tank, aimX, aimZ, { slot: 'primary', sniperTarget: target });
+        }
+      }
+    }
+
+    loadSimSaves() {
+      const empty = Array.from({ length: 10 }, () => null);
+      try {
+        const raw = localStorage.getItem('btw_sim_saves_v1');
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (!Array.isArray(parsed)) return empty;
+        for (let i = 0; i < 10; i++) {
+          if (parsed[i] && typeof parsed[i] === 'object') empty[i] = parsed[i];
+        }
+      } catch (e) {}
+      return empty;
+    }
+
+    writeSimSaves(slots) {
+      try {
+        localStorage.setItem('btw_sim_saves_v1', JSON.stringify(slots));
+      } catch (e) {}
+    }
+
+    saveSimSlot(slotIdx) {
+      if (slotIdx < 0 || slotIdx >= 10) return;
+      const slots = this.loadSimSaves();
+      const mapName = (this.currentMapDef && this.currentMapDef.name) || this.selectedMapId || 'Arena';
+      const existing = slots[slotIdx];
+      const defaultName = (existing && existing.name) || `${mapName} #${slotIdx + 1}`;
+      const obsList = [];
+      if (this.placedObstacles) {
+        this.placedObstacles.forEach((o) => {
+          obsList.push({
+            col: o.col,
+            row: o.row,
+            type: o.type,
+            char: o.char,
+            team: o.team || null,
+            dirX: o.dirX || null
+          });
+        });
+      }
+      slots[slotIdx] = {
+        name: defaultName,
+        savedAt: Date.now(),
+        mapId: this.selectedMapId,
+        mapName,
+        simMode: this.simMode || 'standard',
+        units: (this.placedUnits || []).map((u) => ({
+          key: u.key,
+          category: u.category,
+          team: u.team,
+          variantId: u.variantId || null,
+          x: +u.x.toFixed(2),
+          z: +u.z.toFixed(2)
+        })),
+        obstacles: obsList
+      };
+      this.writeSimSaves(slots);
+      this.renderSaveSlotsModal();
+      window.BTW.Audio.uiClick();
+    }
+
+    loadSimSlot(slotIdx) {
+      const slots = this.loadSimSaves();
+      const data = slots[slotIdx];
+      if (!data) return;
+      if (this.state !== 'placement') {
+        this.stopSimulation(true);
+      }
+      if (data.mapId) {
+        this.selectMap(data.mapId);
+      }
+      if (data.simMode && data.simMode !== this.simMode) {
+        this.simMode = data.simMode;
+        const modeBtn = document.getElementById('sim-btn-mode');
+        if (modeBtn) {
+          modeBtn.textContent = this.simMode === 'tactical' ? '⚡ ELITE' : '⚙️ STD';
+          modeBtn.className = `btn btn-sm sim-compact-btn ${this.simMode === 'tactical' ? 'btn-blue' : 'btn-dark'}`;
+        }
+      }
+      this.placedUnits = [];
+      if (this.placedObstacles) this.placedObstacles.clear();
+      for (const o of (data.obstacles || [])) {
+        const obsDef = this.obstacleUnits.find((od) => od.key === o.type) || this.obstacleUnits[0];
+        this.placedObstacles.set(`${o.col},${o.row}`, {
+          col: o.col,
+          row: o.row,
+          type: o.type,
+          char: o.char || obsDef.char,
+          team: o.team || null,
+          dirX: o.dirX || null,
+          def: obsDef
+        });
+      }
+      for (const u of (data.units || [])) {
+        this.placeUnit(u.x, u.z, u.team, u.category, u.key, u.variantId || null);
+      }
+      this.updateCounts();
+      const savesModal = document.getElementById('sim-saves-modal');
+      if (savesModal) savesModal.style.display = 'none';
+      window.BTW.Audio.uiClick();
+    }
+
+    deleteSimSlot(slotIdx) {
+      if (slotIdx < 0 || slotIdx >= 10) return;
+      const slots = this.loadSimSaves();
+      slots[slotIdx] = null;
+      this.writeSimSaves(slots);
+      this.renderSaveSlotsModal();
+      window.BTW.Audio.uiClick();
+    }
+
+    renderSaveSlotsModal() {
+      const list = document.getElementById('sim-saves-list');
+      if (!list) return;
+      const slots = this.loadSimSaves();
+      list.innerHTML = slots.map((s, idx) => {
+        if (!s) {
+          return `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#141d2b; border:1px solid #2b3c54; border-radius:6px; padding:8px 10px;">
+              <div style="display:flex; flex-direction:column; gap:2px;">
+                <div style="font-size:12px; font-weight:800; color:#8fa6bf;">SLOT ${idx + 1} — Empty</div>
+                <div style="font-size:10.5px; color:#5b7191;">No battle setup saved</div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-sm btn-green" data-sim-save="${idx}">SAVE</button>
+                <button type="button" class="btn btn-sm btn-dark" disabled>LOAD</button>
+              </div>
+            </div>
+          `;
+        }
+        const redC = (s.units || []).filter((u) => u.team === 'red').length;
+        const blueC = (s.units || []).filter((u) => u.team === 'blue').length;
+        const obsC = (s.obstacles || []).length;
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#182436; border:1px solid #3c5478; border-radius:6px; padding:8px 10px;">
+            <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+              <div style="font-size:12px; font-weight:800; color:#f3f7fc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">SLOT ${idx + 1}: ${s.name}</div>
+              <div style="font-size:10.5px; color:#93c5fd;">${s.mapName || s.mapId} • ${(s.simMode || 'std').toUpperCase()} • Red ${redC} vs Blue ${blueC} • ${obsC} Blocks</div>
+            </div>
+            <div style="display:flex; gap:5px; flex-shrink:0;">
+              <button type="button" class="btn btn-sm btn-green" data-sim-save="${idx}">SAVE</button>
+              <button type="button" class="btn btn-sm btn-blue" data-sim-load="${idx}">LOAD</button>
+              <button type="button" class="btn btn-sm btn-red" data-sim-del="${idx}" title="Clear Slot">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('[data-sim-save]').forEach((btn) => {
+        btn.addEventListener('click', () => this.saveSimSlot(parseInt(btn.getAttribute('data-sim-save'), 10)));
+      });
+      list.querySelectorAll('[data-sim-load]').forEach((btn) => {
+        btn.addEventListener('click', () => this.loadSimSlot(parseInt(btn.getAttribute('data-sim-load'), 10)));
+      });
+      list.querySelectorAll('[data-sim-del]').forEach((btn) => {
+        btn.addEventListener('click', () => this.deleteSimSlot(parseInt(btn.getAttribute('data-sim-del'), 10)));
+      });
+    }
+
     getCameraEye() {
       const cy = Math.sin(this.camPitch) * this.camDist;
       const horizDist = Math.cos(this.camPitch) * this.camDist;
@@ -3649,9 +4116,19 @@ window.BTW = window.BTW || {};
           this.drawSimulatorTank(r, u, false);
         });
 
-        // Draw placement hover ghost
+        // Draw placement hover ghost (or delete highlight)
         if (this.mouseWorld.valid) {
-          if (this.selectedCategory === 'obstacle') {
+          if (this.isDeleteMode) {
+            const col = Math.floor(this.mouseWorld.x);
+            const row = Math.floor(this.mouseWorld.z);
+            if (this.currentMapDef && this.currentMapDef.map) {
+              const rows = this.currentMapDef.map.length;
+              const cols = this.currentMapDef.map[0].length;
+              if (col >= 0 && col < cols && row >= 0 && row < rows) {
+                r.drawQuad(col + 0.5, 0.06, row + 0.5, 1.0, 1.0, 0, 'floor', '#ef4444', 0.6, 0.55);
+              }
+            }
+          } else if (this.selectedCategory === 'obstacle') {
             const col = Math.floor(this.mouseWorld.x);
             const row = Math.floor(this.mouseWorld.z);
             if (this.currentMapDef && this.currentMapDef.map) {
@@ -3672,6 +4149,21 @@ window.BTW = window.BTW || {};
                   r.drawBox(wx, 0.42, wz, 0.86, 0.84, 0.86, 0, 'crate', '#ffbb55', 0.65, 0.85);
                 } else if (obsDef.key === 'brick') {
                   r.drawBox(wx, 0.48, wz, 1.0, 0.96, 1.0, 0, brickTex, '#ffffff', 0.65, 0.85);
+                } else if (obsDef.key === 'bunker_slit') {
+                  const tCol = this.selectedTeam === 'red' ? '#f87171' : '#38bdf8';
+                  r.drawBox(wx, 0.20, wz, 0.96, 0.40, 0.96, 0, steelTex, '#ffffff', 0.65, 0.85);
+                  r.drawBox(wx, 0.56, wz - 0.34, 0.96, 0.32, 0.28, 0, steelTex, tCol, 0.65, 0.85);
+                  r.drawBox(wx, 0.56, wz + 0.34, 0.96, 0.32, 0.28, 0, steelTex, tCol, 0.65, 0.85);
+                  r.drawBox(wx, 0.86, wz, 0.96, 0.24, 0.96, 0, steelTex, '#ffffff', 0.65, 0.85);
+                } else if (obsDef.key === 'bunker_structure') {
+                  const dir = this.selectedTeam === 'red' ? 1 : -1;
+                  const tCol = this.selectedTeam === 'red' ? '#f87171' : '#38bdf8';
+                  r.drawBox(wx + dir, 0.20, wz, 0.96, 0.40, 0.96, 0, steelTex, '#ffffff', 0.65, 0.85);
+                  r.drawBox(wx + dir, 0.56, wz - 0.34, 0.96, 0.32, 0.28, 0, steelTex, tCol, 0.65, 0.85);
+                  r.drawBox(wx + dir, 0.56, wz + 0.34, 0.96, 0.32, 0.28, 0, steelTex, tCol, 0.65, 0.85);
+                  r.drawBox(wx + dir, 0.86, wz, 0.96, 0.24, 0.96, 0, steelTex, '#ffffff', 0.65, 0.85);
+                  r.drawBox(wx, 0.48, wz - 1.0, 1.0, 0.96, 1.0, 0, brickTex, '#ffffff', 0.65, 0.85);
+                  r.drawBox(wx, 0.48, wz + 1.0, 1.0, 0.96, 1.0, 0, brickTex, '#ffffff', 0.65, 0.85);
                 } else {
                   r.drawBox(wx, 0.52, wz, 1.0, 1.04, 1.0, 0, steelTex, '#ffffff', 0.65, 0.85);
                 }
@@ -3726,6 +4218,31 @@ window.BTW = window.BTW || {};
             });
             this.drawTankAura(r, tank.x, tank.z, tank.team, tank.scale || 1.0, 0.85);
             this.drawTankHealthBar(r, tank);
+            if (tank.weaponType === 'sniper_rifle') {
+              const inCov = this.activeSim && typeof this.activeSim.isTankInCover === 'function' ? this.activeSim.isTankInCover(tank) : false;
+              const charge = tank.sniperCharge || 0;
+              let showGlow = false;
+              let isLocked = false;
+              if (charge > 0) {
+                showGlow = true;
+                isLocked = charge >= 2.65;
+              } else if (inCov && (tank.sniperCoverShotsLeft === undefined || tank.sniperCoverShotsLeft > 0)) {
+                showGlow = true;
+                isLocked = (tank.fireCooldown || 0) <= 0.35;
+              }
+              if (showGlow) {
+                const sScale = tank.scale || 1.0;
+                const muzDist = 0.72 * sScale;
+                const gx = tank.x + Math.cos(tank.turretAngle) * muzDist;
+                const gz = tank.z + Math.sin(tank.turretAngle) * muzDist;
+                const gy = 0.46 * sScale;
+                const col = isLocked ? '#ef4444' : '#22c55e';
+                const tNow = this.simTime || 0;
+                const pulse = 1.0 + Math.sin(tNow * (isLocked ? 18.0 : 10.0)) * 0.16;
+                r.drawBox(gx, gy, gz, 0.16 * pulse, 0.16 * pulse, 0.16 * pulse, tNow * 5.0, 'white', col, 0.95, 1.0);
+                r.drawBox(gx, gy, gz, 0.27 * pulse, 0.27 * pulse, 0.27 * pulse, -tNow * 3.5, 'white', col, 0.38, 1.0);
+              }
+            }
           }
         });
 
@@ -3784,15 +4301,18 @@ window.BTW = window.BTW || {};
           // If active simulation is running, read live tile type so destroyed blocks disappear!
           let tileType = 'empty';
           let isCracked = false;
+          let tileTeam = 'player';
 
           if (sim && sim.grid && sim.grid[row] && sim.grid[row][col]) {
             const tile = sim.grid[row][col];
             tileType = tile.type;
+            tileTeam = tile.team || 'player';
             isCracked = tileType === 'brick' && tile.hp <= (tile.maxHp || 100) * 0.5;
           } else {
             const placedObs = this.placedObstacles && this.placedObstacles.get(`${col},${row}`);
             if (placedObs) {
               tileType = placedObs.type;
+              tileTeam = placedObs.team || 'player';
             } else {
               const char = map[row][col];
               if (char === '#') tileType = 'steel';
@@ -3813,8 +4333,14 @@ window.BTW = window.BTW || {};
 
           if (tileType === 'steel') {
             r.drawBox(wx, 0.52, wz, 1.0, 1.04, 1.0, 0, steelTex, '#ffffff');
-          } else if (tileType === 'brick') {
+          } else if (tileType === 'brick' || tileType === 'bunker_brick') {
             r.drawBox(wx, 0.48, wz, 1.0, 0.96, 1.0, 0, isCracked ? brickCrack : brickTex, '#ffffff');
+          } else if (tileType === 'slit_cover') {
+            const teamCol = (tileTeam === 'red' || tileTeam === 'player') ? '#f87171' : '#38bdf8';
+            r.drawBox(wx, 0.20, wz, 0.96, 0.40, 0.96, 0, steelTex, '#ffffff');
+            r.drawBox(wx, 0.56, wz - 0.34, 0.96, 0.32, 0.28, 0, steelTex, teamCol);
+            r.drawBox(wx, 0.56, wz + 0.34, 0.96, 0.32, 0.28, 0, steelTex, teamCol);
+            r.drawBox(wx, 0.86, wz, 0.96, 0.24, 0.96, 0, steelTex, '#ffffff');
           } else if (tileType === 'crate') {
             r.drawBox(wx, 0.42, wz, 0.86, 0.84, 0.86, 0, 'crate', '#ffffff');
           } else if (tileType === 'barrel') {

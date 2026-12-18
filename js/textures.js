@@ -100,6 +100,49 @@ window.BTW = window.BTW || {};
         ctx.fillRect(0, 0, 1, s);
       });
 
+      C.hexTile = makeCanvas(64, (ctx, s) => {
+        const cx = s * 0.5;
+        const cy = s * 0.5;
+        const rad = s * 0.46;
+        ctx.clearRect(0, 0, s, s);
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 180) * (60 * i - 30);
+          const px = cx + rad * Math.cos(ang);
+          const py = cy + rad * Math.sin(ang);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.stroke();
+      });
+
+      C.factoryIcon = makeCanvas(32, (ctx, s) => {
+        ctx.clearRect(0, 0, s, s);
+        ctx.fillStyle = '#ffffff';
+        // Factory base
+        ctx.fillRect(4, 15, 24, 13);
+        // Sawtooth roof
+        ctx.beginPath();
+        ctx.moveTo(4, 15);
+        ctx.lineTo(10, 9);
+        ctx.lineTo(10, 15);
+        ctx.lineTo(16, 9);
+        ctx.lineTo(16, 15);
+        ctx.lineTo(22, 9);
+        ctx.lineTo(22, 15);
+        ctx.closePath();
+        ctx.fill();
+        // Smokestack
+        ctx.fillRect(23, 4, 4, 11);
+        // Door cutout
+        ctx.clearRect(13, 20, 6, 8);
+      });
+
       // Ice World Floor A & B
       C.iceFloor = makeCanvas(16, (ctx, s) => {
         noisyFill(ctx, s, ['#9ad0ec', '#a6d9f2', '#8ec5e3', '#b3e2f8'], 512);

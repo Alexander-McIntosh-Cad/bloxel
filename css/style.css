@@ -7554,3 +7554,316 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
   font-size: 10.5px !important;
   font-weight: 600 !important;
 }
+
+/* Territory War Setup Modal */
+.territory-setup-card {
+  width: min(760px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: linear-gradient(180deg, rgba(16, 24, 38, 0.98) 0%, rgba(10, 15, 25, 0.99) 100%);
+  border: 1px solid rgba(90, 130, 190, 0.35);
+}
+
+.territory-setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 10px;
+}
+
+.territory-setup-title {
+  margin-bottom: 2px;
+  letter-spacing: 1.5px;
+}
+
+.territory-setup-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  letter-spacing: 0.7px;
+}
+
+.tw-setup-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tw-setup-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #cbd5e1;
+  letter-spacing: 0.9px;
+}
+
+.tw-side-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.tw-side-card {
+  text-align: left;
+  padding: 12px 13px;
+  background: rgba(20, 30, 48, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  color: #e2e8f0;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tw-side-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.tw-side-card.side-blue.active {
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.35), rgba(15, 23, 42, 0.95));
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
+.tw-side-card.side-red.active {
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.38), rgba(15, 23, 42, 0.95));
+  border-color: #f87171;
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.45);
+}
+
+.tw-side-card.side-spec.active {
+  background: linear-gradient(135deg, rgba(217, 119, 6, 0.32), rgba(15, 23, 42, 0.95));
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45);
+}
+
+.tw-side-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #94a3b8;
+}
+
+.tw-side-card.side-blue.active .tw-side-badge { color: #7dd3fc; }
+.tw-side-card.side-red.active .tw-side-badge { color: #fca5a5; }
+.tw-side-card.side-spec.active .tw-side-badge { color: #fde68a; }
+
+.tw-side-name {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  color: #ffffff;
+}
+
+.tw-side-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+.tw-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.tw-setup-box {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tw-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tw-value-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 4px;
+  padding: 2px 7px;
+}
+
+.tw-range {
+  width: 100%;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+.tw-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tw-dual-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tw-pill {
+  flex: 1;
+  min-width: 44px;
+  padding: 5px 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 4px;
+  cursor: pointer;
+  letter-spacing: 0.4px;
+}
+
+.tw-pill:hover {
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.tw-pill.active {
+  background: rgba(37, 99, 235, 0.45);
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+.territory-setup-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+#btn-territory-setup-deploy {
+  margin-left: auto;
+}
+
+.tw-unit-counts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.tw-unit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 5px;
+  padding: 6px 8px;
+}
+
+.tw-unit-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tw-unit-name {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tw-unit-tier {
+  font-size: 9.5px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.tw-unit-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tw-step-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(30, 41, 59, 0.95);
+  color: #e2e8f0;
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tw-step-btn:hover {
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+.tw-step-val {
+  min-width: 20px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 900;
+  color: #38bdf8;
+}
+
+@media (max-width: 720px), (max-height: 520px) {
+  .territory-setup-card {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .tw-side-grid {
+    grid-template-columns: 1fr;
+  }
+  .tw-setup-grid {
+    grid-template-columns: 1fr;
+  }
+  .tw-unit-counts-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #screen-duel .levels-modal,
+  #screen-party .levels-modal {
+    padding: 12px 14px;
+  }
+  #mp-lobby-desc {
+    margin-bottom: 8px !important;
+    min-height: 0 !important;
+    font-size: 12px !important;
+  }
+  .mp-choice-card {
+    min-height: 165px;
+    padding: 14px 16px;
+  }
+  .mp-choice-title {
+    font-size: 13px;
+  }
+  .mp-choice-desc {
+    font-size: 11.5px;
+  }
+  #mp-lobby-list {
+    max-height: 140px !important;
+  }
+  #party-members-grid {
+    max-height: 125px !important;
+  }
+}
