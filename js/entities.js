@@ -3558,21 +3558,44 @@ window.BTW = window.BTW || {};
       return type !== 'empty' && type !== 'water';
     }
 
-    // BFS from player cell so AI tanks navigate labyrinths intelligently
+    // Multi-source BFS from all alive, non-downed players/teammates so AI navigates toward the nearest active target
     computeBFS() {
       const dist = Array.from({ length: this.rows }, () => new Int16Array(this.cols).fill(999));
-      if (!this.player || this.player.dead) {
+      const sources = [];
+      if (this.player && !this.player.dead && !this.player.downed && !(this.player.invisibleTimer > 0)) {
+        sources.push(this.player);
+      }
+      if (this.remotePlayers) {
+        for (const rp of this.remotePlayers.values()) {
+          if (rp && rp.isTeammate && !rp.dead && !rp.downed && !(rp.invisibleTimer > 0)) {
+            sources.push(rp);
+          }
+        }
+      }
+      if (!this.isTerritory && this.allies && this.allies.length > 0) {
+        for (const al of this.allies) {
+          if (al && !al.dead && !al.isStationary && !(al.invisibleTimer > 0)) {
+            sources.push(al);
+          }
+        }
+      }
+      if (sources.length === 0) {
         this.bfsDist = dist;
         return;
       }
-      const pr = Math.floor(this.player.z);
-      const pc = Math.floor(this.player.x);
-      if (pr < 0 || pr >= this.rows || pc < 0 || pc >= this.cols) {
+      const q = [];
+      for (const src of sources) {
+        const pr = Math.floor(src.z);
+        const pc = Math.floor(src.x);
+        if (pr >= 0 && pr < this.rows && pc >= 0 && pc < this.cols && dist[pr][pc] > 0) {
+          dist[pr][pc] = 0;
+          q.push([pr, pc]);
+        }
+      }
+      if (q.length === 0) {
         this.bfsDist = dist;
         return;
       }
-      const q = [[pr, pc]];
-      dist[pr][pc] = 0;
       let head = 0;
       const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       while (head < q.length) {
