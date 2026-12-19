@@ -226,7 +226,7 @@ window.BTW = window.BTW || {};
       const guest = this.connections.get(guestPeerId);
 
       if (data.type === 'join_party') {
-        if (guest) {
+          if (guest) {
           guest.stats = data.stats;
           guest.ready = false;
           // Refresh member list
@@ -237,10 +237,12 @@ window.BTW = window.BTW || {};
               name: guest.name,
               isHost: false,
               stats: data.stats,
-              ready: false
+              ready: false,
+              waiting: !!this.inMatch
             });
           } else {
             existing.stats = data.stats;
+            existing.waiting = !!this.inMatch;
           }
           // Welcome guest with current settings & roster
           conn.send({
@@ -248,11 +250,13 @@ window.BTW = window.BTW || {};
             myId: guest.id,
             mode: this.gameMode,
             mapId: this.selectedMapId,
+            inMatch: !!this.inMatch,
             members: this.partyMembers
           });
           // Broadcast updated roster to all other guests
           this.broadcastToGuests({
             type: 'party_sync',
+            inMatch: !!this.inMatch,
             members: this.partyMembers
           });
           this.game.onPartyUpdated();
@@ -482,9 +486,11 @@ window.BTW = window.BTW || {};
         this.myId = data.myId;
         this.gameMode = data.mode;
         this.selectedMapId = data.mapId;
+        this.inMatch = !!data.inMatch;
         this.partyMembers = data.members || [];
         this.game.onPartyUpdated();
       } else if (data.type === 'party_sync') {
+        if (data.inMatch !== undefined) this.inMatch = !!data.inMatch;
         this.partyMembers = data.members || [];
         this.game.onPartyUpdated();
       } else if (data.type === 'party_settings') {
@@ -758,6 +764,9 @@ window.BTW = window.BTW || {};
     launchBattle() {
       if (!this.isHost) return;
       this.inMatch = true;
+      for (const m of this.partyMembers) {
+        m.waiting = false;
+      }
       this.heartbeatLobby();
       const launchData = {
         type: 'party_launch',
@@ -767,6 +776,21 @@ window.BTW = window.BTW || {};
       };
       this.broadcastToGuests(launchData);
       this.game.launchBattleFromParty(launchData);
+    }
+
+    endMatchToLobby() {
+      if (!this.isHost) return;
+      this.inMatch = false;
+      for (const m of this.partyMembers) {
+        m.waiting = false;
+      }
+      this.broadcastToGuests({ type: 'party_return' });
+      this.broadcastToGuests({
+        type: 'party_sync',
+        inMatch: false,
+        members: this.partyMembers
+      });
+      this.heartbeatLobby();
     }
 
     launchParty() {
@@ -797,6 +821,7 @@ window.BTW = window.BTW || {};
             shieldTimer: +(p.shieldTimer || 0).toFixed(2),
             hp: Math.max(0, +Number(p.hp).toFixed(2)),
             maxHp: p.maxHp,
+            dead: !!p.dead,
             downed: !!p.downed,
             bladeRaised: !!p.bladeRaised,
             isSieged: !!(p.isSieged || (p.siegeProgress || 0) > 0),
@@ -995,6 +1020,7 @@ window.BTW = window.BTW || {};
       if (!this.isHost || !this.roomId) return;
       const payload = this.buildLobbyPayload();
       this.upsertLocalLobby(payload);
+      this.syncLobbyToPeerDir('lobby_register', payload);
       const base = this.getLobbyApiBase();
       if (base && typeof fetch === 'function') {
         fetch(`${base}/api/lobbies/host`, {
@@ -1026,6 +1052,7 @@ window.BTW = window.BTW || {};
       if (!this.isHost || !this.roomId) return;
       const payload = this.buildLobbyPayload();
       this.upsertLocalLobby(payload);
+      this.syncLobbyToPeerDir('lobby_heartbeat', payload);
       const base = this.getLobbyApiBase();
       if (base && typeof fetch === 'function') {
         fetch(`${base}/api/lobbies/heartbeat`, {
@@ -1051,6 +1078,7 @@ window.BTW = window.BTW || {};
       const code = codeToRemove || this.roomId;
       if (!code) return;
       this.removeLocalLobby(code);
+      this.syncLobbyToPeerDir('lobby_leave', code);
       const base = this.getLobbyApiBase();
       if (base && typeof fetch === 'function') {
         fetch(`${base}/api/lobbies/leave`, {
@@ -1059,6 +1087,166 @@ window.BTW = window.BTW || {};
           body: JSON.stringify({ code })
         }).catch(() => {});
       }
+    }
+
+    becomeDirectoryHub() {
+      if (this.isDirectoryHub || this._becomingDirHub || this._dirHubPeer) return;
+      if (typeof Peer === 'undefined') return;
+      this._becomingDirHub = true;
+      this._dirLobbies = this._dirLobbies || new Map();
+      let hubPeer = null;
+      try {
+        hubPeer = new Peer('btw-lobby-directory-v1', this.getPeerOptions());
+      } catch (e) {
+        this._becomingDirHub = false;
+        return;
+      }
+      hubPeer.on('open', () => {
+        this._becomingDirHub = false;
+        this.isDirectoryHub = true;
+        this._dirHubPeer = hubPeer;
+        if (this.isHost && this.roomId) {
+          const p = this.buildLobbyPayload();
+          this._dirLobbies.set(p.code, { ...p, updatedAt: Date.now() });
+        }
+      });
+      hubPeer.on('connection', (conn) => {
+        conn.on('data', (msg) => {
+          if (!msg || typeof msg !== 'object') return;
+          const now = Date.now();
+          for (const [k, v] of this._dirLobbies.entries()) {
+            if (!v || (now - (v.updatedAt || 0)) > 25000) this._dirLobbies.delete(k);
+          }
+          if ((msg.type === 'lobby_register' || msg.type === 'lobby_heartbeat') && msg.lobby && msg.lobby.code) {
+            this._dirLobbies.set(msg.lobby.code, { ...msg.lobby, updatedAt: now });
+          } else if (msg.type === 'lobby_leave' && msg.code) {
+            this._dirLobbies.delete(msg.code);
+          } else if (msg.type === 'lobby_list') {
+            try {
+              conn.send({ type: 'lobby_list_res', lobbies: Array.from(this._dirLobbies.values()) });
+            } catch (e) {}
+          }
+        });
+      });
+      hubPeer.on('error', () => {
+        this._becomingDirHub = false;
+        this.isDirectoryHub = false;
+        if (this._dirHubPeer === hubPeer) this._dirHubPeer = null;
+        try { hubPeer.destroy(); } catch (e) {}
+      });
+    }
+
+    syncLobbyToPeerDir(action, payloadOrCode) {
+      if (this.isDirectoryHub && this._dirLobbies) {
+        const now = Date.now();
+        if ((action === 'lobby_register' || action === 'lobby_heartbeat') && payloadOrCode && payloadOrCode.code) {
+          this._dirLobbies.set(payloadOrCode.code, { ...payloadOrCode, updatedAt: now });
+        } else if (action === 'lobby_leave' && payloadOrCode) {
+          this._dirLobbies.delete(payloadOrCode);
+        }
+        return;
+      }
+      if (!this.isHost || !this.roomId) return;
+      const msg = (action === 'lobby_leave')
+        ? { type: 'lobby_leave', code: payloadOrCode }
+        : { type: action, lobby: payloadOrCode };
+      if (this._dirConn && this._dirConn.open) {
+        try { this._dirConn.send(msg); return; } catch (e) { this._dirConn = null; }
+      }
+      if (action === 'lobby_leave') return;
+      if (this._dirConnecting || typeof Peer === 'undefined') return;
+      this._dirConnecting = true;
+      try {
+        if (this._dirClientPeer) {
+          try { this._dirClientPeer.destroy(); } catch (e) {}
+          this._dirClientPeer = null;
+        }
+        const cp = new Peer(this.getPeerOptions());
+        this._dirClientPeer = cp;
+        let done = false;
+        const failToHub = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          this._dirConnecting = false;
+          if (this._dirClientPeer === cp) {
+            try { cp.destroy(); } catch (e) {}
+            this._dirClientPeer = null;
+          }
+          if (this.isHost && this.roomId) this.becomeDirectoryHub();
+        };
+        const timer = setTimeout(failToHub, 3000);
+        cp.on('open', () => {
+          if (done) return;
+          const dc = cp.connect('btw-lobby-directory-v1', { reliable: true });
+          dc.on('open', () => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            this._dirConnecting = false;
+            this._dirConn = dc;
+            try { dc.send(msg); } catch (e) {}
+          });
+          dc.on('close', () => {
+            if (this._dirConn === dc) this._dirConn = null;
+          });
+          dc.on('error', failToHub);
+        });
+        cp.on('error', failToHub);
+      } catch (e) {
+        this._dirConnecting = false;
+      }
+    }
+
+    fetchPeerDirLobbies(timeoutMs = 2400) {
+      if (this.isDirectoryHub && this._dirLobbies) {
+        const now = Date.now();
+        for (const [k, v] of this._dirLobbies.entries()) {
+          if (!v || (now - (v.updatedAt || 0)) > 25000) this._dirLobbies.delete(k);
+        }
+        return Promise.resolve(Array.from(this._dirLobbies.values()));
+      }
+      if (typeof Peer === 'undefined') return Promise.resolve([]);
+      return new Promise((resolve) => {
+        let settled = false;
+        let tempPeer = null;
+        let dc = null;
+        const finish = (list) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          try { if (dc) dc.close(); } catch (e) {}
+          try { if (tempPeer) tempPeer.destroy(); } catch (e) {}
+          resolve(Array.isArray(list) ? list : []);
+        };
+        const timer = setTimeout(() => finish([]), timeoutMs);
+
+        const queryWithPeer = (pObj) => {
+          try {
+            dc = pObj.connect('btw-lobby-directory-v1', { reliable: true });
+            dc.on('open', () => {
+              try { dc.send({ type: 'lobby_list' }); } catch (e) { finish([]); }
+            });
+            dc.on('data', (msg) => {
+              if (msg && msg.type === 'lobby_list_res') {
+                finish(msg.lobbies || []);
+              }
+            });
+            dc.on('error', () => finish([]));
+            dc.on('close', () => finish([]));
+          } catch (e) {
+            finish([]);
+          }
+        };
+
+        try {
+          tempPeer = new Peer(this.getPeerOptions());
+          tempPeer.on('open', () => queryWithPeer(tempPeer));
+          tempPeer.on('error', () => finish([]));
+        } catch (e) {
+          finish([]);
+        }
+      });
     }
 
     async fetchLobbies(mode = 'coop') {
@@ -1083,9 +1271,13 @@ window.BTW = window.BTW || {};
           }
         } catch (e) {}
       }
+      const peerDirLobbies = filterList(await this.fetchPeerDirLobbies());
       const localLobbies = filterList(this.getLocalLobbyStore());
       const merged = new Map();
       for (const l of localLobbies) {
+        if (l && l.code) merged.set(l.code, l);
+      }
+      for (const l of peerDirLobbies) {
         if (l && l.code) merged.set(l.code, l);
       }
       for (const l of serverLobbies) {
@@ -1101,6 +1293,21 @@ window.BTW = window.BTW || {};
         clearInterval(this._lobbyHeartbeatTimer);
         this._lobbyHeartbeatTimer = null;
       }
+      if (this._dirConn) {
+        try { this._dirConn.close(); } catch (e) {}
+        this._dirConn = null;
+      }
+      if (this._dirClientPeer) {
+        try { this._dirClientPeer.destroy(); } catch (e) {}
+        this._dirClientPeer = null;
+      }
+      if (this._dirHubPeer) {
+        try { this._dirHubPeer.destroy(); } catch (e) {}
+        this._dirHubPeer = null;
+      }
+      this.isDirectoryHub = false;
+      this._becomingDirHub = false;
+      this._dirConnecting = false;
       this.inMatch = false;
       this.connected = false;
       this.inParty = false;

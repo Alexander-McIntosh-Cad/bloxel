@@ -921,8 +921,17 @@ window.BTW = window.BTW || {};
       if (!rp && this.remotePlayers.size === 1) {
         rp = this.remotePlayers.values().next().value;
       }
-      if (rp && !rp.dead) {
-        rp.targetX = packet.x;
+      if (rp) {
+        if (this.isTerritory && packet.dead !== undefined) {
+          rp.dead = !!packet.dead;
+          if (!rp.dead && packet.hp > 0) {
+            rp.downed = false;
+            rp.x = packet.x;
+            rp.z = packet.z;
+          }
+        }
+        if (!rp.dead) {
+          rp.targetX = packet.x;
         rp.targetZ = packet.z;
         rp.targetBodyAngle = packet.bodyAngle;
         rp.targetTurretAngle = isTankFixedHull(rp) ? packet.bodyAngle : packet.turretAngle;
@@ -953,6 +962,7 @@ window.BTW = window.BTW || {};
             this.pendingShots = this.pendingShots.filter((ps) => ps.tank !== rp);
           }
           this.enemies = this.enemies.filter((e) => !e.dead);
+        }
         }
       }
     }
@@ -4001,7 +4011,7 @@ window.BTW = window.BTW || {};
         if (this.pendingShots && this.pendingShots.length > 0) {
           this.pendingShots = this.pendingShots.filter((ps) => ps.tank !== tank);
         }
-        if (this.isCoop && (tank.isPlayer || tank.isTeammate)) {
+        if (this.isCoop && !this.isTerritory && (tank.isPlayer || tank.isTeammate)) {
           tank.downed = true;
           this.shake = Math.max(this.shake, 0.32);
           window.BTW.Audio.explode(false);
@@ -4013,7 +4023,12 @@ window.BTW = window.BTW || {};
 
         if (this.isTerritory && (tank.isPlayer || tank.isTeammate)) {
           tank.dead = true;
-          this.playerRespawnTimer = 5.0;
+          tank.downed = false;
+          if (tank.isPlayer || tank === this.player) {
+            this.playerRespawnTimer = 5.0;
+            const best = this.findBestPlayerRespawn();
+            this.respawnPos = { x: best.x, z: best.z };
+          }
           this.shake = Math.max(this.shake, 0.45);
           window.BTW.Audio.explode(true);
           this.addLightFlash(tank.x, tank.z, 1.0, 0.5, 0.15, 6.5);
@@ -4021,8 +4036,6 @@ window.BTW = window.BTW || {};
           const hullCol = (tank.def && tank.def.hullColor) || '#4cd964';
           this.addParticles(tank.x, 0.35, tank.z, 22, hullCol, 5.8, 0.20, 12, 0.0);
           this.addParticles(tank.x, 0.45, tank.z, 16, '#ff7722', 6.2, 0.22, 8, 0.95);
-          const best = this.findBestPlayerRespawn();
-          this.respawnPos = { x: best.x, z: best.z };
           this.respawnTargetName = best.name;
           this.addTextPopup(tank.x, tank.z, 'TANK DESTROYED - REINFORCING...', '#ff4444');
           return;

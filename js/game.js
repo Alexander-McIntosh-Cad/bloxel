@@ -2451,6 +2451,9 @@ window.BTW = window.BTW || {};
       document.getElementById('btn-restart-pause').addEventListener('click', () => {
         this.closeModals();
         if (this.net && this.net.inParty) {
+          if (this.net.isHost && typeof this.net.endMatchToLobby === 'function') {
+            this.net.endMatchToLobby();
+          }
           this.showScreen('party');
           this.renderPartyLobby();
         } else {
@@ -2461,6 +2464,9 @@ window.BTW = window.BTW || {};
         this.closeModals();
         window.BTW.Audio.stopMusic();
         if (this.net && this.net.inParty) {
+          if (this.net.isHost && typeof this.net.endMatchToLobby === 'function') {
+            this.net.endMatchToLobby();
+          }
           this.showScreen('party');
           this.renderPartyLobby();
         } else {
@@ -2499,7 +2505,9 @@ window.BTW = window.BTW || {};
         window.BTW.Audio.uiClick();
         this.closeModals();
         if (this.net && this.net.inParty) {
-          if (this.net.isHost && typeof this.net.broadcastToGuests === 'function') {
+          if (this.net.isHost && typeof this.net.endMatchToLobby === 'function') {
+            this.net.endMatchToLobby();
+          } else if (this.net.isHost && typeof this.net.broadcastToGuests === 'function') {
             this.net.broadcastToGuests({ type: 'party_return' });
           } else if (!this.net.isHost && typeof this.net.sendToHost === 'function') {
             this.net.sendToHost({ type: 'party_return' });
@@ -2792,13 +2800,13 @@ window.BTW = window.BTW || {};
           const trimCol = m.stats && m.stats.def ? m.stats.def.trimColor : '#88a0c0';
           const tankName = m.stats && m.stats.def ? m.stats.def.name : 'Rookie Tank';
 
-          let statusText = 'NOT READY';
+          let statusText = m.waiting ? 'WAITING' : 'NOT READY';
           let statusClass = 'not-ready';
           if (m.isHost) {
-            statusText = 'HOST';
+            statusText = net.inMatch ? 'IN MATCH' : 'HOST';
             statusClass = 'host';
           } else if (m.ready) {
-            statusText = 'READY';
+            statusText = m.waiting ? 'READY (NEXT)' : 'READY';
             statusClass = 'ready';
           }
 
@@ -2858,10 +2866,17 @@ window.BTW = window.BTW || {};
         }
         if (launchBtn) launchBtn.style.display = 'none';
         if (statusMsg) {
-          statusMsg.textContent = net.isReady
-            ? 'You are READY! Waiting for Host to launch...'
-            : 'Click READY UP when your tank is prepared.';
-          statusMsg.style.color = net.isReady ? '#4cd964' : 'var(--accent-gold)';
+          if (net.inMatch) {
+            statusMsg.textContent = net.isReady
+              ? 'MATCH IN PROGRESS — You are READY! Waiting for host to finish...'
+              : 'MATCH IN PROGRESS — Waiting in lobby until the current match ends...';
+            statusMsg.style.color = '#fbbf24';
+          } else {
+            statusMsg.textContent = net.isReady
+              ? 'You are READY! Waiting for Host to launch...'
+              : 'Click READY UP when your tank is prepared.';
+            statusMsg.style.color = net.isReady ? '#4cd964' : 'var(--accent-gold)';
+          }
         }
       }
 
@@ -3074,15 +3089,17 @@ window.BTW = window.BTW || {};
       };
       listEl.innerHTML = lobbies.map((l) => {
         const isFull = l.playerCount >= l.maxPlayers;
-        const disabled = l.inMatch || isFull;
-        const btnText = l.inMatch ? 'IN MATCH' : (isFull ? 'FULL' : 'JOIN');
+        const disabled = isFull;
+        const btnText = isFull ? 'FULL' : (l.inMatch ? 'JOIN (WAIT)' : 'JOIN');
+        const btnClass = disabled ? '' : (l.inMatch ? 'btn-gold' : 'btn-green');
+        const matchTag = l.inMatch ? ' • <span style="color:#fbbf24;">IN MATCH</span>' : '';
         return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; background:#192334; border:1px solid #2f425e; border-radius:5px; padding:8px 10px;">
             <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
               <div style="font-size:12.5px; font-weight:800; color:#f3f7fc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${l.lobbyName} <span style="color:#ffd54f; font-size:11px;">[${l.code}]</span></div>
-              <div style="font-size:11px; color:#8fa6bf;">${modeLabel(l.mode)} • Host: ${l.hostTank} • Players: ${l.playerCount}/${l.maxPlayers}</div>
+              <div style="font-size:11px; color:#8fa6bf;">${modeLabel(l.mode)} • Host: ${l.hostTank} • Players: ${l.playerCount}/${l.maxPlayers}${matchTag}</div>
             </div>
-            <button type="button" class="btn btn-sm ${disabled ? '' : 'btn-green'}" data-join-code="${l.code}" ${disabled ? 'disabled' : ''}>${btnText}</button>
+            <button type="button" class="btn btn-sm ${btnClass}" data-join-code="${l.code}" ${disabled ? 'disabled' : ''}>${btnText}</button>
           </div>
         `;
       }).join('');
@@ -3104,8 +3121,7 @@ window.BTW = window.BTW || {};
       if (joinSub) joinSub.style.display = view === 'join' ? 'block' : 'none';
       if (view === 'join') {
         const codeRow = document.getElementById('code-join-row');
-        const isMobileOrNative = window.innerWidth <= 920 || window.innerHeight <= 540 || (this.net && !this.net.getLobbyApiBase());
-        if (codeRow && isMobileOrNative) {
+        if (codeRow) {
           codeRow.style.display = 'flex';
         }
       }
@@ -6107,7 +6123,7 @@ window.BTW = window.BTW || {};
         }
       }
 
-      if (this.sim.isCoop) {
+      if (this.sim.isCoop && !this.sim.isTerritory) {
         const myDown = p.dead || p.downed;
         let anyAllyAlive = false;
         if (this.sim.remotePlayers && this.sim.remotePlayers.size > 0) {
@@ -6686,6 +6702,12 @@ window.BTW = window.BTW || {};
     },
 
     handlePartyReturn() {
+      if (this.net) {
+        this.net.inMatch = false;
+        if (Array.isArray(this.net.partyMembers)) {
+          for (const m of this.net.partyMembers) m.waiting = false;
+        }
+      }
       this.closeModals();
       this.showScreen('party');
       this.renderPartyLobby();
