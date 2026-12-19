@@ -5577,6 +5577,204 @@ window.BTW = window.BTW || {};
     '########################################################'  // 31
   ];
 
+  const CAMPAIGN_2_WORLDS = [
+    { id: 'tactical',   name: 'WORLD 1: BLACK OPS',  sub: 'Missions 1–6 • Tactical Stealth',  playstyle: 'STEALTH' },
+    { id: 'generators', name: 'WORLD 2: POWER GRID', sub: 'Missions 7–12 • Generator Siege', playstyle: 'GENERATOR SIEGE' }
+  ];
+
+  // Generator Siege Maps (Campaign II - World 2)
+  // 1. Power Outage (34x24)
+  const GEN_1_MAP = [
+    '##################################', // 0
+    '#................................#', // 1
+    '#..........==........==..........#', // 2
+    '#..........==........==..........#', // 3
+    '#...C...................C........#', // 4
+    '#..........##........##..........#', // 5
+    '#..........##........##..........#', // 6
+    '#................................#', // 7
+    '#......===..............===......#', // 8
+    '#................................#', // 9
+    '#...........##......##...........#', // 10
+    '#.....P.....##......##...........#', // 11
+    '#...........##......##...........#', // 12
+    '#................................#', // 13
+    '#......===..............===......#', // 14
+    '#................................#', // 15
+    '#..........##........##..........#', // 16
+    '#..........##........##..........#', // 17
+    '#...C...................C........#', // 18
+    '#..........==........==..........#', // 19
+    '#..........==........==..........#', // 20
+    '#................................#', // 21
+    '#................................#', // 22
+    '##################################'  // 23
+  ];
+
+  // 2. Gridlock Valley (38x26)
+  const GEN_2_MAP = [
+    '######################################', // 0
+    '#....................................#', // 1
+    '#........##..............##..........#', // 2
+    '#........##....======....##..........#', // 3
+    '#....C...........................C...#', // 4
+    '#........==..............==..........#', // 5
+    '#..............##..##................#', // 6
+    '#..............##..##................#', // 7
+    '#....................................#', // 8
+    '#.....===........##........===.......#', // 9
+    '#................##..................#', // 10
+    '#....................................#', // 11
+    '#......P.........==..................#', // 12
+    '#....................................#', // 13
+    '#................##..................#', // 14
+    '#.....===........##........===.......#', // 15
+    '#....................................#', // 16
+    '#..............##..##................#', // 17
+    '#..............##..##................#', // 18
+    '#........==..............==..........#', // 19
+    '#....C...........................C...#', // 20
+    '#........##....======....##..........#', // 21
+    '#........##..............##..........#', // 22
+    '#....................................#', // 23
+    '#....................................#', // 24
+    '######################################'  // 25
+  ];
+
+  // 3. Frostbite Substation (40x28)
+  const GEN_3_MAP = [
+    '########################################', // 0
+    '#......................................#', // 1
+    '#.........==................==.........#', // 2
+    '#.........##................##.........#', // 3
+    '#....C............####............C....#', // 4
+    '#.................####.................#', // 5
+    '#.........==................==.........#', // 6
+    '#......................................#', // 7
+    '#.....####......======......####.......#', // 8
+    '#......................................#', // 9
+    '#...............##....##...............#', // 10
+    '#...............##....##...............#', // 11
+    '#......................................#', // 12
+    '#......P........==....==...............#', // 13
+    '#...............==....==...............#', // 14
+    '#......................................#', // 15
+    '#...............##....##...............#', // 16
+    '#...............##....##...............#', // 17
+    '#......................................#', // 18
+    '#.....####......======......####.......#', // 19
+    '#......................................#', // 20
+    '#.........==................==.........#', // 21
+    '#....C............####............C....#', // 22
+    '#.................####.................#', // 23
+    '#.........##................##.........#', // 24
+    '#.........==................==.........#', // 25
+    '#......................................#', // 26
+    '########################################'  // 27
+  ];
+
+  // 4. Neon Conduit (42x28)
+  const GEN_4_MAP = [
+    '##########################################', // 0
+    '#........................................#', // 1
+    '#.........###................###.........#', // 2
+    '#.........###......====......###.........#', // 3
+    '#....C..............................C....#', // 4
+    '#........................................#', // 5
+    '#......===........####........===........#', // 6
+    '#.................####...................#', // 7
+    '#.........==................==...........#', // 8
+    '#........................................#', // 9
+    '#.............##........##...............#', // 10
+    '#.............##........##...............#', // 11
+    '#......===....................===........#', // 12
+    '#......P.................................#', // 13
+    '#........................................#', // 14
+    '#......===....................===........#', // 15
+    '#.............##........##...............#', // 16
+    '#.............##........##...............#', // 17
+    '#........................................#', // 18
+    '#.........==................==...........#', // 19
+    '#.................####...................#', // 20
+    '#......===........####........===........#', // 21
+    '#........................................#', // 22
+    '#....C..............................C....#', // 23
+    '#.........###......====......###.........#', // 24
+    '#.........###................###.........#', // 25
+    '#........................................#', // 26
+    '##########################################'  // 27
+  ];
+
+  // 5. Caldera Dynamo (44x30)
+  const GEN_5_MAP = [
+    '############################################', // 0
+    '#..........................................#', // 1
+    '#..........###................###..........#', // 2
+    '#..........###.....======.....###..........#', // 3
+    '#....C................................C....#', // 4
+    '#....................##....................#', // 5
+    '#......====..........##..........====......#', // 6
+    '#..........................................#', // 7
+    '#...........###..............###...........#', // 8
+    '#...........###..............###...........#', // 9
+    '#....................==....................#', // 10
+    '#......===...........==...........===......#', // 11
+    '#..............##..........##..............#', // 12
+    '#..............##..........##..............#', // 13
+    '#......P...................................#', // 14
+    '#..........................................#', // 15
+    '#..............##..........##..............#', // 16
+    '#..............##..........##..............#', // 17
+    '#......===...........==...........===......#', // 18
+    '#....................==....................#', // 19
+    '#...........###..............###...........#', // 20
+    '#...........###..............###...........#', // 21
+    '#..........................................#', // 22
+    '#......====..........##..........====......#', // 23
+    '#....................##....................#', // 24
+    '#....C................................C....#', // 25
+    '#..........###.....======.....###..........#', // 26
+    '#..........###................###..........#', // 27
+    '#..........................................#', // 28
+    '############################################'  // 29
+  ];
+
+  // 6. Overload Nexus (48x32)
+  const GEN_6_MAP = [
+    '################################################', // 0
+    '#..............................................#', // 1
+    '#..........###....................###..........#', // 2
+    '#..........###.......======.......###..........#', // 3
+    '#....C....................................C....#', // 4
+    '#....................##..##....................#', // 5
+    '#......====..........##..##..........====......#', // 6
+    '#..............................................#', // 7
+    '#...........####................####...........#', // 8
+    '#...........####.......==.......####...........#', // 9
+    '#......................==......................#', // 10
+    '#......===............................===......#', // 11
+    '#...............###..........###...............#', // 12
+    '#...............###..........###...............#', // 13
+    '#..............................................#', // 14
+    '#......P..............====.....................#', // 15
+    '#.....................====.....................#', // 16
+    '#..............................................#', // 17
+    '#...............###..........###...............#', // 18
+    '#...............###..........###...............#', // 19
+    '#......===............................===......#', // 20
+    '#......................==......................#', // 21
+    '#...........####.......==.......####...........#', // 22
+    '#...........####................####...........#', // 23
+    '#..............................................#', // 24
+    '#......====..........##..##..........====......#', // 25
+    '#....................##..##....................#', // 26
+    '#....C....................................C....#', // 27
+    '#..........###.......======.......###..........#', // 28
+    '#..........###....................###..........#', // 29
+    '#..............................................#', // 30
+    '################################################'  // 31
+  ];
+
   const CAMPAIGN_2_LEVELS = [
     {
       id: 'tac_1',
@@ -5587,43 +5785,207 @@ window.BTW = window.BTW || {};
       fogOfWar: false,
       isStealthMission: true,
       parTime: 480,
-      reward: 650,
-      enemyScale: 1.05,
+      reward: 950,
+      enemyScale: 1.50,
       objectiveType: 'reach',
       objectivePoint: { x: 10.5, z: 4.5, radius: 1.65, label: 'EXTRACTION ZONE' },
       map: TAC_1_MAP,
       desc: 'Infiltrate the facility and reach the Extraction Zone in the NW Vault. Enemies do not know where you are until they spot you.',
       stealthSpawns: [
-        // Room 1 & South Entry Corridor
-        { code: '1', x: 11.5, z: 27.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.25 },
-        { code: '1', x: 19.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.20 },
-        { code: '2', x: 22.5, z: 27.5, behavior: 'wander', patrolRoute: [{ x: 15.5, z: 27.5 }, { x: 35.5, z: 27.5 }] },
-        { code: '1', x: 45.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.28 },
+        // Room 1 & South Entry Corridors (crossfires on both exits)
+        { code: '3', x: 11.5, z: 25.5, behavior: 'hold', watchAngle: Math.PI * 0.75, sweepAmp: 0.30 },
+        { code: '4', x: 12.5, z: 27.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.25 },
+        { code: '9', x: 34.5, z: 27.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.12 },
+        { code: '6', x: 18.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.22 },
+        { code: '3', x: 24.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.25 },
+        { code: '2', x: 21.5, z: 27.5, behavior: 'wander', patrolRoute: [{ x: 15.5, z: 27.5 }, { x: 35.5, z: 27.5 }] },
+        { code: '5', x: 31.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.20 },
+        { code: '9', x: 48.5, z: 30.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.14 },
 
-        // East Connector & Room 2 (East Hall)
-        { code: '2', x: 42.5, z: 26.5, behavior: 'wander', patrolRoute: [{ x: 36.5, z: 26.5 }, { x: 50.5, z: 26.5 }, { x: 50.5, z: 30.5 }, { x: 36.5, z: 30.5 }] },
-        { code: '3', x: 48.5, z: 20.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.22 },
-        { code: '4', x: 49.5, z: 15.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.20 },
+        // Room 2 (East Hall) & East Vertical Corridors
+        { code: '4', x: 37.5, z: 25.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.28 },
+        { code: '6', x: 45.5, z: 25.5, behavior: 'hold', watchAngle: Math.PI * 0.75, sweepAmp: 0.24 },
+        { code: '3', x: 50.5, z: 26.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.25 },
+        { code: '7', x: 42.5, z: 28.5, behavior: 'wander', patrolRoute: [{ x: 36.5, z: 26.5 }, { x: 50.5, z: 26.5 }, { x: 50.5, z: 30.5 }, { x: 36.5, z: 30.5 }] },
+        { code: '5', x: 42.5, z: 21.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.20 },
+        { code: '9', x: 43.5, z: 14.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.15 },
+        { code: '6', x: 50.5, z: 20.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.20 },
+        { code: '4', x: 51.5, z: 16.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.22 },
+        { code: '2', x: 46.5, z: 14.5, behavior: 'wander', patrolRoute: [{ x: 42.5, z: 14.5 }, { x: 50.5, z: 14.5 }, { x: 50.5, z: 23.5 }, { x: 42.5, z: 23.5 }] },
 
-        // Room 3: Reactor Chamber (Large Central Hall)
-        { code: '6', x: 20.5, z: 17.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.16 },
-        { code: '6', x: 33.5, z: 23.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.16 },
-        { code: '1', x: 22.5, z: 21.5, behavior: 'wander', patrolRoute: [{ x: 20.5, z: 21.5 }, { x: 33.5, z: 21.5 }, { x: 33.5, z: 17.5 }, { x: 20.5, z: 17.5 }] },
-        { code: '4', x: 31.5, z: 17.5, behavior: 'wander', patrolRoute: [{ x: 33.5, z: 17.5 }, { x: 20.5, z: 17.5 }, { x: 20.5, z: 21.5 }, { x: 33.5, z: 21.5 }] },
-        { code: '2', x: 17.5, z: 22.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.25 },
+        // Room 3: Reactor Chamber (Dense overlapping pillar & doorway angles)
+        { code: '6', x: 17.5, z: 17.5, behavior: 'hold', watchAngle: Math.PI / 4, sweepAmp: 0.24 },
+        { code: '9', x: 21.5, z: 17.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.16 },
+        { code: '5', x: 34.5, z: 17.5, behavior: 'hold', watchAngle: Math.PI * 0.75, sweepAmp: 0.24 },
+        { code: '8', x: 26.5, z: 18.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.30 },
+        { code: '4', x: 17.5, z: 23.5, behavior: 'hold', watchAngle: -Math.PI / 4, sweepAmp: 0.26 },
+        { code: '6', x: 34.5, z: 23.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.22 },
+        { code: '3', x: 26.5, z: 23.5, behavior: 'hold', watchAngle: -Math.PI / 2, sweepAmp: 0.30 },
+        { code: '7', x: 22.5, z: 21.5, behavior: 'wander', patrolRoute: [{ x: 21.5, z: 21.5 }, { x: 31.5, z: 21.5 }, { x: 31.5, z: 17.5 }, { x: 21.5, z: 17.5 }] },
+        { code: '4', x: 30.5, z: 17.5, behavior: 'wander', patrolRoute: [{ x: 33.5, z: 17.5 }, { x: 21.5, z: 17.5 }, { x: 21.5, z: 23.5 }, { x: 33.5, z: 23.5 }] },
+        { code: '3', x: 18.5, z: 21.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.25 },
 
-        // Room 4: Security Checkpoint (Upper-East & Center)
-        { code: '7', x: 44.5, z: 14.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.35 },
-        { code: '5', x: 48.5, z: 8.5,  behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.22 },
-        { code: '2', x: 28.5, z: 12.5, behavior: 'wander', patrolRoute: [{ x: 25.5, z: 11.5 }, { x: 34.5, z: 11.5 }, { x: 34.5, z: 15.5 }, { x: 25.5, z: 15.5 }] },
-        { code: '3', x: 34.5, z: 13.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.20 },
+        // Room 4: Security Checkpoint & NE Staging Bay
+        { code: '7', x: 43.5, z: 11.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.28 },
+        { code: '5', x: 50.5, z: 11.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.25 },
+        { code: '6', x: 47.5, z: 7.5,  behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.24 },
+        { code: '9', x: 52.5, z: 5.5,  behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.14 },
+        { code: '4', x: 25.5, z: 11.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.24 },
+        { code: '6', x: 34.5, z: 11.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.24 },
+        { code: '3', x: 25.5, z: 15.5, behavior: 'hold', watchAngle: 0, sweepAmp: 0.24 },
+        { code: '5', x: 34.5, z: 15.5, behavior: 'hold', watchAngle: Math.PI, sweepAmp: 0.24 },
+        { code: '7', x: 29.5, z: 12.5, behavior: 'wander', patrolRoute: [{ x: 25.5, z: 11.5 }, { x: 34.5, z: 11.5 }, { x: 34.5, z: 15.5 }, { x: 25.5, z: 15.5 }] },
 
-        // West Corridor & Room 5 (Extraction Vault)
-        { code: '6', x: 17.5, z: 17.5, behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.18 },
-        { code: 'S', x: 15.5, z: 7.5,  behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.20 },
-        { code: '8', x: 11.5, z: 4.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.28 },
-        { code: 'T', x: 6.5,  z: 4.5,  behavior: 'wander', patrolRoute: [{ x: 5.5, z: 2.5 }, { x: 16.5, z: 2.5 }, { x: 16.5, z: 7.5 }, { x: 5.5, z: 7.5 }] }
+        // Upper Bridge Gauntlet (rows 4..6, cols 18..41)
+        { code: '9', x: 20.5, z: 5.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.12 },
+        { code: '6', x: 29.5, z: 6.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.20 },
+        { code: '3', x: 38.5, z: 5.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.22 },
+        { code: '7', x: 26.5, z: 5.5,  behavior: 'wander', patrolRoute: [{ x: 19.5, z: 5.5 }, { x: 40.5, z: 5.5 }, { x: 40.5, z: 6.5 }, { x: 19.5, z: 6.5 }] },
+
+        // Room 5: Extraction Vault (Multi-angle fortress)
+        { code: '6', x: 16.5, z: 3.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.24 },
+        { code: '9', x: 4.5,  z: 2.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.16 },
+        { code: '8', x: 11.5, z: 4.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.30 },
+        { code: 'S', x: 15.5, z: 7.5,  behavior: 'hold', watchAngle: Math.PI / 2, sweepAmp: 0.24 },
+        { code: '5', x: 5.5,  z: 7.5,  behavior: 'hold', watchAngle: 0, sweepAmp: 0.26 },
+        { code: 'T', x: 9.5,  z: 2.5,  behavior: 'wander', patrolRoute: [{ x: 5.5, z: 2.5 }, { x: 16.5, z: 2.5 }, { x: 16.5, z: 7.5 }, { x: 5.5, z: 7.5 }] }
       ]
+    },
+    // ============ WORLD 2: POWER GRID (Generator Siege) ============
+    {
+      id: 'gen_1',
+      num: 7,
+      name: 'Power Outage',
+      world: 'generators',
+      biome: 'city',
+      isGeneratorSiege: true,
+      parTime: 240,
+      reward: 700,
+      enemyScale: 0.95,
+      waveInterval: 20,
+      startingAllies: 1,
+      playerGenerator: { x: 3.5, z: 11.5, hp: 1400, radius: 2.2 },
+      enemyGenerators: [
+        { id: 'g1_n', name: 'North Relay',   x: 18.5, z: 4.5,  radius: 2.8, wavePool: ['1', '2', '3'] },
+        { id: 'g1_e', name: 'East Dynamo',   x: 29.5, z: 11.5, radius: 2.8, wavePool: ['1', '2', '4'] },
+        { id: 'g1_s', name: 'South Relay',   x: 18.5, z: 18.5, radius: 2.8, wavePool: ['1', '2', '3'] }
+      ],
+      map: GEN_1_MAP,
+      desc: 'Protect your Home Generator at spawn while capturing all 3 Enemy Generators. Captured generators reinforce you with allied tanks!'
+    },
+    {
+      id: 'gen_2',
+      num: 8,
+      name: 'Gridlock Valley',
+      world: 'generators',
+      biome: 'desert',
+      isGeneratorSiege: true,
+      parTime: 270,
+      reward: 850,
+      enemyScale: 1.05,
+      waveInterval: 19,
+      startingAllies: 1,
+      playerGenerator: { x: 3.5, z: 12.5, hp: 1500, radius: 2.2 },
+      enemyGenerators: [
+        { id: 'g2_nw', name: 'North Outpost', x: 18.5, z: 5.5,  radius: 2.8, wavePool: ['1', '2', '3'] },
+        { id: 'g2_ne', name: 'East Turbine',  x: 32.5, z: 6.5,  radius: 2.8, wavePool: ['2', '3', '4'] },
+        { id: 'g2_se', name: 'Oasis Core',    x: 32.5, z: 18.5, radius: 2.8, wavePool: ['2', '3', '4'] },
+        { id: 'g2_sw', name: 'South Outpost', x: 18.5, z: 19.5, radius: 2.8, wavePool: ['1', '2', '3'] }
+      ],
+      map: GEN_2_MAP,
+      desc: 'Four enemy generators power desert tank waves. Break through the canyon and flip the grid to your side!'
+    },
+    {
+      id: 'gen_3',
+      num: 9,
+      name: 'Frostbite Substation',
+      world: 'generators',
+      biome: 'ice',
+      isGeneratorSiege: true,
+      parTime: 300,
+      reward: 1000,
+      enemyScale: 1.15,
+      waveInterval: 18,
+      startingAllies: 2,
+      playerGenerator: { x: 3.5, z: 13.5, hp: 1600, radius: 2.2 },
+      enemyGenerators: [
+        { id: 'g3_n',  name: 'Glacier Node',   x: 19.5, z: 2.5,  radius: 2.8, wavePool: ['2', '3', '4'] },
+        { id: 'g3_ne', name: 'Frost Core',     x: 34.5, z: 7.5,  radius: 2.8, wavePool: ['3', '4', '5'] },
+        { id: 'g3_se', name: 'Cryo Reactor',   x: 34.5, z: 20.5, radius: 2.8, wavePool: ['3', '4', '5'] },
+        { id: 'g3_s',  name: 'Tundra Node',    x: 19.5, z: 24.5, radius: 2.8, wavePool: ['2', '3', '4'] }
+      ],
+      map: GEN_3_MAP,
+      desc: 'Enemy waves escalate quickly across the frozen substation. Capture northern and southern nodes to build an armored push.'
+    },
+    {
+      id: 'gen_4',
+      num: 10,
+      name: 'Neon Conduit',
+      world: 'generators',
+      biome: 'cyber',
+      isGeneratorSiege: true,
+      parTime: 330,
+      reward: 1200,
+      enemyScale: 1.25,
+      waveInterval: 17,
+      startingAllies: 2,
+      playerGenerator: { x: 3.5, z: 13.5, hp: 1700, radius: 2.2 },
+      enemyGenerators: [
+        { id: 'g4_n',  name: 'North Conduit',  x: 19.5, z: 4.5,  radius: 2.8, wavePool: ['2', '3', '6'] },
+        { id: 'g4_m',  name: 'Mid Hub',        x: 24.5, z: 13.5, radius: 2.8, wavePool: ['3', '4', '7'] },
+        { id: 'g4_s',  name: 'South Conduit',  x: 19.5, z: 22.5, radius: 2.8, wavePool: ['2', '3', '6'] },
+        { id: 'g4_ne', name: 'East Alpha',     x: 36.5, z: 6.5,  radius: 2.8, wavePool: ['4', '5', '6'] },
+        { id: 'g4_se', name: 'East Beta',      x: 36.5, z: 20.5, radius: 2.8, wavePool: ['4', '5', '7'] }
+      ],
+      map: GEN_4_MAP,
+      desc: 'Five cyber conduits pump laser and commando waves. Capture the Mid Hub early to split the enemy surge!'
+    },
+    {
+      id: 'gen_5',
+      num: 11,
+      name: 'Caldera Dynamo',
+      world: 'generators',
+      biome: 'volcano',
+      isGeneratorSiege: true,
+      parTime: 360,
+      reward: 1400,
+      enemyScale: 1.35,
+      waveInterval: 16,
+      startingAllies: 2,
+      playerGenerator: { x: 3.5, z: 14.5, hp: 1850, radius: 2.2 },
+      enemyGenerators: [
+        { id: 'g5_n',  name: 'North Vent',     x: 21.5, z: 2.5,  radius: 2.8, wavePool: ['3', '4', '5'] },
+        { id: 'g5_c',  name: 'Magma Core',     x: 26.5, z: 14.5, radius: 2.8, wavePool: ['4', '6', '8'] },
+        { id: 'g5_s',  name: 'South Vent',     x: 21.5, z: 27.5, radius: 2.8, wavePool: ['3', '4', '5'] },
+        { id: 'g5_ne', name: 'Forge East-N',   x: 38.5, z: 7.5,  radius: 2.8, wavePool: ['5', '6', '9'] },
+        { id: 'g5_se', name: 'Forge East-S',   x: 38.5, z: 21.5, radius: 2.8, wavePool: ['5', '7', '8'] }
+      ],
+      map: GEN_5_MAP,
+      desc: 'Heavy volcanic armor and snipers reinforce later waves. Defend your Home Generator and overwhelm the eastern forges.'
+    },
+    {
+      id: 'gen_6',
+      num: 12,
+      name: 'Overload Nexus',
+      world: 'generators',
+      biome: 'cyber',
+      isGeneratorSiege: true,
+      parTime: 420,
+      reward: 1800,
+      enemyScale: 1.45,
+      waveInterval: 15,
+      startingAllies: 2,
+      playerGenerator: { x: 3.5, z: 15.5, hp: 2000, radius: 2.2 },
+      enemyGenerators: [
+        { id: 'g6_fn', name: 'West North-Relay', x: 18.5, z: 5.5,  radius: 2.8, wavePool: ['3', '4', '6'] },
+        { id: 'g6_fs', name: 'West South-Relay', x: 18.5, z: 25.5, radius: 2.8, wavePool: ['3', '4', '6'] },
+        { id: 'g6_mn', name: 'Mid North-Hub',    x: 31.5, z: 9.5,  radius: 2.8, wavePool: ['4', '5', '7'] },
+        { id: 'g6_ms', name: 'Mid South-Hub',    x: 31.5, z: 21.5, radius: 2.8, wavePool: ['4', '5', '7'] },
+        { id: 'g6_en', name: 'Nexus Prime-N',    x: 42.5, z: 7.5,  radius: 2.8, wavePool: ['6', '8', '9'] },
+        { id: 'g6_es', name: 'Nexus Prime-S',    x: 42.5, z: 23.5, radius: 2.8, wavePool: ['6', '8', '9'] }
+      ],
+      map: GEN_6_MAP,
+      desc: 'Six high-voltage generators unleash escalating waves. Capture relays to snowball your allied army and shut down the Nexus!'
     }
   ];
 
@@ -5639,6 +6001,7 @@ window.BTW = window.BTW || {};
     ENEMIES,
     LEVELS,
     CAMPAIGN_2_LEVELS,
+    CAMPAIGN_2_WORLDS,
     CAMPAIGN_WORLDS,
     SURVIVAL_MAP,
     SURVIVAL_ENEMY_SPAWNS,

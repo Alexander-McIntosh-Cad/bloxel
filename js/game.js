@@ -59,6 +59,7 @@ window.BTW = window.BTW || {};
       selectedAiVariants: {},
       campaign2Stars: {},
       unlockedCampaign2Level: 1,
+      unlockedCampaign2World2Level: 7,
       shootingMode: 'tap'
     };
   }
@@ -66,6 +67,7 @@ window.BTW = window.BTW || {};
   const Game = {
     state: 'hangar', // 'hangar' | 'levels' | 'duel' | 'playing' | 'paused' | 'result'
     selectedWorldTab: 'city',
+    selectedCampaign2World: 'tactical',
     selectedRosterCategory: 'standard', // 'standard' | 'premium'
     previewTankId: 'rookie',
     currentLevel: null,
@@ -394,6 +396,7 @@ window.BTW = window.BTW || {};
             selectedAiVariants: cleanSelectedAiVariants,
             campaign2Stars: cleanCampaign2Stars,
             unlockedCampaign2Level: cleanInt(parsedObj.unlockedCampaign2Level, 1, 99, 1),
+            unlockedCampaign2World2Level: cleanInt(parsedObj.unlockedCampaign2World2Level, 7, 99, 7),
             shootingMode: (parsedObj.shootingMode === 'joystick') ? 'joystick' : 'tap'
           };
           this.save();
@@ -2235,6 +2238,16 @@ window.BTW = window.BTW || {};
       const btnWorldPrev = document.getElementById('btn-world-prev');
       if (btnWorldPrev) {
         btnWorldPrev.addEventListener('click', () => {
+          if (this.activeCampaignTab === 2) {
+            const c2Worlds = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_WORLDS) || [];
+            const idx = c2Worlds.findIndex((w) => w.id === this.selectedCampaign2World);
+            if (idx > 0) {
+              window.BTW.Audio.uiClick();
+              this.selectedCampaign2World = c2Worlds[idx - 1].id;
+              this.renderLevelsUI();
+            }
+            return;
+          }
           const worlds = getWorldList();
           const idx = worlds.findIndex((w) => w.id === this.selectedWorldTab);
           if (idx > 0) {
@@ -2247,6 +2260,16 @@ window.BTW = window.BTW || {};
       const btnWorldNext = document.getElementById('btn-world-next');
       if (btnWorldNext) {
         btnWorldNext.addEventListener('click', () => {
+          if (this.activeCampaignTab === 2) {
+            const c2Worlds = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_WORLDS) || [];
+            const idx = c2Worlds.findIndex((w) => w.id === this.selectedCampaign2World);
+            if (idx >= 0 && idx < c2Worlds.length - 1) {
+              window.BTW.Audio.uiClick();
+              this.selectedCampaign2World = c2Worlds[idx + 1].id;
+              this.renderLevelsUI();
+            }
+            return;
+          }
           const worlds = getWorldList();
           const idx = worlds.findIndex((w) => w.id === this.selectedWorldTab);
           if (idx >= 0 && idx < worlds.length - 1) {
@@ -5357,14 +5380,27 @@ window.BTW = window.BTW || {};
       if (!grid) return;
 
       if (this.activeCampaignTab === 2) {
-        if (bannerEl) bannerEl.textContent = 'CAMPAIGN II: BLACK OPS';
-        if (subEl) subEl.textContent = 'Tactical Stealth Missions • Unseen Until Spotted';
-        if (btnPrev) btnPrev.disabled = true;
-        if (btnNext) btnNext.disabled = true;
+        const c2Worlds = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_WORLDS) || [
+          { id: 'tactical', name: 'WORLD 1: BLACK OPS', sub: 'Missions 1–6 • Tactical Stealth', playstyle: 'STEALTH' }
+        ];
+        let c2Idx = c2Worlds.findIndex((w) => w.id === this.selectedCampaign2World);
+        if (c2Idx < 0) {
+          c2Idx = 0;
+          this.selectedCampaign2World = c2Worlds[0].id;
+        }
+        const activeC2World = c2Worlds[c2Idx];
+        if (bannerEl) bannerEl.textContent = activeC2World.name;
+        if (subEl) subEl.textContent = activeC2World.sub;
+        if (btnPrev) btnPrev.disabled = c2Idx <= 0;
+        if (btnNext) btnNext.disabled = c2Idx >= c2Worlds.length - 1;
         grid.innerHTML = '';
-        const c2List = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
+        const c2All = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
+        const c2List = c2All.filter((l) => (l.world || 'tactical') === activeC2World.id);
         for (const lvl of c2List) {
-          const unlocked = !!(this.saveData && this.saveData.infiniteCoins) || lvl.num <= ((this.saveData && this.saveData.unlockedCampaign2Level) || 1);
+          const unlockCap = activeC2World.id === 'generators'
+            ? ((this.saveData && this.saveData.unlockedCampaign2World2Level) || 7)
+            : ((this.saveData && this.saveData.unlockedCampaign2Level) || 1);
+          const unlocked = !!(this.saveData && this.saveData.infiniteCoins) || lvl.num <= unlockCap;
           const stars = (this.saveData && this.saveData.campaign2Stars && this.saveData.campaign2Stars[lvl.id]) || 0;
           const isBeaten = stars > 0;
           let dotsHtml = '';
@@ -5374,11 +5410,12 @@ window.BTW = window.BTW || {};
           const card = document.createElement('div');
           card.className = `level-card${unlocked ? '' : ' locked'}${unlocked && !isBeaten ? ' next-level' : ''}`;
           card.style.gridColumn = 'span 2';
+          const tagText = lvl.isGeneratorSiege ? 'GENERATOR SIEGE • WAVES' : 'STEALTH • 5–10 MIN';
           card.innerHTML = `
             <div class="level-star-dots">${dotsHtml}</div>
             <div class="level-num"><span>${lvl.num}</span></div>
             <div style="font-size:11px; font-weight:700; color:#cbd5e1; margin-top:2px;">${lvl.name}</div>
-            <div style="font-size:9.5px; color:#7dd3fc;">STEALTH • 5–10 MIN</div>
+            <div style="font-size:9.5px; color:#7dd3fc;">${tagText}</div>
           `;
           card.addEventListener('click', () => {
             if (!unlocked) return;
@@ -5507,6 +5544,7 @@ window.BTW = window.BTW || {};
       const baseDef = mapDef || window.BTW.Data.SURVIVAL_MAP_DEF || { enemySpawns: window.BTW.Data.SURVIVAL_ENEMY_SPAWNS };
       const sDef = { ...baseDef, isSurvivalDraft: !!isDraft, isFogOfWar: !!isFogOfWar };
       this.sim.fogOfWar = !!isFogOfWar;
+      this.sim.enemyCoinMult = 2.0;
       this.fogExplored = isFogOfWar ? new Set() : null;
       this.fogSeenEnemies = isFogOfWar ? new Map() : null;
       this.fogMinimapKey = null;
@@ -6110,7 +6148,8 @@ window.BTW = window.BTW || {};
         return;
       }
 
-      if (p.dead) {
+      const genLost = !!(this.sim.isGeneratorSiege && this.sim.playerGenerator && this.sim.playerGenerator.hp <= 0);
+      if (p.dead || genLost) {
         if (this.sim.isDuel) {
           const myId = (this.net && this.net.myId) || (p && p.id) || 'local';
           let oppId = null;
@@ -6180,8 +6219,11 @@ window.BTW = window.BTW || {};
           this.showResultModal(false, 0, lines);
         } else {
           const activeCampLvl = this.currentCampaign2Level || this.currentLevel;
+          const failLine = genLost
+            ? 'Home Generator Destroyed!'
+            : `Mission Failed: ${activeCampLvl ? activeCampLvl.name : 'Mission'}`;
           this.showResultModal(false, 0, [
-            `Mission Failed: ${activeCampLvl ? activeCampLvl.name : 'Mission'}`,
+            failLine,
             `Tanks Destroyed: ${this.sim.kills}`,
             `Coins Kept: +${this.sim.coinsEarned}`
           ]);
@@ -6190,7 +6232,8 @@ window.BTW = window.BTW || {};
       }
 
       const objWon = !!(this.sim.objectivePoint && !p.dead && Math.hypot(p.x - this.sim.objectivePoint.x, p.z - this.sim.objectivePoint.z) <= (this.sim.objectivePoint.radius || 1.5));
-      if (!this.sim.isSurvival && (objWon || (!this.sim.objectivePoint && !this.sim.hasRemainingCombatEnemies()))) {
+      const genWon = !!(this.sim.isGeneratorSiege && this.sim.generators && this.sim.generators.length > 0 && this.sim.generators.every((g) => g.owner === 'player'));
+      if (!this.sim.isSurvival && (objWon || genWon || (!this.sim.objectivePoint && !this.sim.isGeneratorSiege && !this.sim.hasRemainingCombatEnemies()))) {
         if (this.sim.isDuel) {
           if (!this.sim.remotePlayers || this.sim.remotePlayers.size === 0) {
             return;
@@ -6228,7 +6271,11 @@ window.BTW = window.BTW || {};
           if (!this.saveData.campaign2Stars) this.saveData.campaign2Stars = {};
           const prevC2 = this.saveData.campaign2Stars[this.currentCampaign2Level.id] || 0;
           if (stars > prevC2) this.saveData.campaign2Stars[this.currentCampaign2Level.id] = stars;
-          if (this.currentCampaign2Level.num >= (this.saveData.unlockedCampaign2Level || 1)) {
+          if (this.currentCampaign2Level.world === 'generators') {
+            if (this.currentCampaign2Level.num >= (this.saveData.unlockedCampaign2World2Level || 7)) {
+              this.saveData.unlockedCampaign2World2Level = this.currentCampaign2Level.num + 1;
+            }
+          } else if (this.currentCampaign2Level.num >= (this.saveData.unlockedCampaign2Level || 1)) {
             this.saveData.unlockedCampaign2Level = this.currentCampaign2Level.num + 1;
           }
           this.save();
@@ -6764,10 +6811,30 @@ window.BTW = window.BTW || {};
         teamBadge.style.display = 'none';
       }
 
-      // Territory War Frontline HUD
+      // Stealth & Generator Siege HUD Bar
       const stealthBar = document.getElementById('hud-stealth-bar');
       if (stealthBar) {
-        if (this.sim.isStealthMission) {
+        if (this.sim.isGeneratorSiege) {
+          stealthBar.style.display = 'flex';
+          const pg = this.sim.playerGenerator;
+          const hp = pg ? Math.max(0, Math.ceil(pg.hp)) : 0;
+          const maxHp = pg ? pg.maxHp : 1500;
+          const pct = Math.max(0, Math.min(100, Math.round((hp / Math.max(1, maxHp)) * 100)));
+          const gens = this.sim.generators || [];
+          const cap = gens.filter((g) => g.owner === 'player').length;
+          const wave = this.sim.genWaveNumber || 0;
+          const nextSec = Math.max(0, Math.ceil(this.sim.genWaveTimer || 0));
+          const lbl = document.getElementById('hud-stealth-label');
+          const fill = document.getElementById('hud-stealth-fill');
+          if (lbl) {
+            lbl.textContent = `HOME GEN ${hp}/${maxHp} • GENS ${cap}/${gens.length} • WAVE ${wave} (${nextSec}s)`;
+            lbl.style.color = pct <= 30 ? '#ff5555' : (pct <= 60 ? '#fbbf24' : '#38bdf8');
+          }
+          if (fill) {
+            fill.style.width = `${pct}%`;
+            fill.style.background = pct <= 30 ? '#ff3333' : (pct <= 60 ? '#f59e0b' : '#38bdf8');
+          }
+        } else if (this.sim.isStealthMission) {
           stealthBar.style.display = 'flex';
           const cnt = this.sim.stealthSpottedCount || 0;
           const pct = Math.min(100, Math.round((cnt / 5) * 100));
@@ -7041,6 +7108,34 @@ window.BTW = window.BTW || {};
             ctx.strokeStyle = '#111827';
             ctx.lineWidth = 1;
             ctx.stroke();
+          }
+        }
+      }
+
+      // Generator Siege: Home Generator & Enemy/Captured Generators on Minimap
+      if (sim.isGeneratorSiege) {
+        if (sim.playerGenerator && sim.playerGenerator.hp > 0) {
+          const pg = sim.playerGenerator;
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(ox + pg.x * scale - 4, oy + pg.z * scale - 4, 8, 8);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(ox + pg.x * scale - 4, oy + pg.z * scale - 4, 8, 8);
+        }
+        if (sim.generators) {
+          for (const g of sim.generators) {
+            const isOwned = g.owner === 'player';
+            ctx.fillStyle = isOwned ? '#22d3ee' : '#ff4444';
+            ctx.beginPath();
+            ctx.arc(ox + g.x * scale, oy + g.z * scale, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            if (!isOwned && (g.captureProgress || 0) > 0) {
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.arc(ox + g.x * scale, oy + g.z * scale, 5.2, 0, Math.PI * 2 * (g.captureProgress / 100));
+              ctx.stroke();
+            }
           }
         }
       }
@@ -7658,6 +7753,27 @@ window.BTW = window.BTW || {};
         };
         renderCore(sim.alliedCore, true);
         renderCore(sim.enemyCore, false);
+      }
+
+      // 4.6. Generator Siege 3D Generators
+      if (sim.isGeneratorSiege) {
+        const renderGen = (g, isHome) => {
+          if (!g) return;
+          if (Math.abs(g.x - this.camX) > 28 * zScale || Math.abs(g.z - this.camZ) > 24 * zScale) return;
+          const isAllied = isHome || g.owner === 'player';
+          const col = isAllied ? '#38bdf8' : '#ff3b3b';
+          const baseCol = isAllied ? '#1e3a5f' : '#5c1f1f';
+          R.drawBox(g.x, 0.14, g.z, 3.2, 0.28, 3.2, 0, 'steel', '#252e3d');
+          R.drawBox(g.x, 0.30, g.z, isHome ? 4.0 : (g.radius * 1.75), 0.06, isHome ? 4.0 : (g.radius * 1.75), 0, 'white', col, 0.28, 0.3);
+          R.drawBox(g.x, 0.9, g.z, 1.5, 1.25, 1.5, 0, 'steel', baseCol);
+          const pulse = 1.0 + Math.sin(timeSec * 5 + g.x) * 0.12;
+          R.drawBox(g.x, 2.0, g.z, 0.9 * pulse, 0.95 * pulse, 0.9 * pulse, timeSec * 1.6, 'white', col, 0.95, 0.9);
+          R.drawBox(g.x, 3.1, g.z, 0.35, 1.8, 0.35, 0, 'white', col, 0.55, 0.8);
+        };
+        if (sim.playerGenerator && sim.playerGenerator.hp > 0) renderGen(sim.playerGenerator, true);
+        if (sim.generators) {
+          for (const g of sim.generators) renderGen(g, false);
+        }
       }
 
       // 5. Player, Teammate & Enemy Articulated 3D Voxel Tanks
@@ -8305,6 +8421,56 @@ window.BTW = window.BTW || {};
               const captureOwner = (stp.owner === 'player' || stp.owner === 'allied') ? 'ALLIED' : (stp.owner === 'enemy' ? 'HOSTILE' : 'NEUTRAL');
               const captureText = `${captureOwner} • ${pct}%`;
               ctx.fillText(captureText, sp.x, sp.y + 7);
+            }
+          }
+        }
+      }
+
+      // Generator Siege World-to-Screen Labels & Progress Bars
+      if (sim.isGeneratorSiege) {
+        if (sim.playerGenerator && sim.playerGenerator.hp > 0) {
+          const pg = sim.playerGenerator;
+          const sp = R.worldToScreen(pg.x, 3.4, pg.z);
+          if (sp) {
+            const bw = 96;
+            const bh = 8;
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(sp.x - bw / 2 - 2, sp.y - bh / 2 - 2, bw + 4, bh + 4);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2, Math.max(0, bw * (pg.hp / pg.maxHp)), bh);
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillText(`HOME GEN: ${Math.ceil(pg.hp)}/${pg.maxHp}`, sp.x, sp.y - 8);
+          }
+        }
+        if (sim.generators) {
+          for (const g of sim.generators) {
+            const sp = R.worldToScreen(g.x, 3.0, g.z);
+            if (sp) {
+              const isOwned = g.owner === 'player';
+              ctx.font = '900 10px "Arial Black", Impact, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = '#000';
+              ctx.fillText(g.name.toUpperCase(), sp.x + 1, sp.y - 7);
+              ctx.fillStyle = isOwned ? '#38bdf8' : '#ff5555';
+              ctx.fillText(g.name.toUpperCase(), sp.x, sp.y - 8);
+              if (!isOwned) {
+                const pct = Math.round(g.captureProgress || 0);
+                const bw = 72;
+                const bh = 6;
+                ctx.fillStyle = 'rgba(0,0,0,0.75)';
+                ctx.fillRect(sp.x - bw / 2 - 1, sp.y - 1, bw + 2, bh + 2);
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(sp.x - bw / 2, sp.y, bw * (pct / 100), bh);
+                ctx.font = '700 9px sans-serif';
+                ctx.fillStyle = '#fff';
+                ctx.fillText(pct > 0 ? `CAPTURING ${pct}%` : 'HOSTILE GEN', sp.x, sp.y + 15);
+              } else {
+                ctx.font = '700 9px sans-serif';
+                ctx.fillStyle = '#7dd3fc';
+                ctx.fillText('CAPTURED • SPAWNING ALLIES', sp.x, sp.y + 7);
+              }
             }
           }
         }

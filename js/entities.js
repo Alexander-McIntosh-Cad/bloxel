@@ -165,6 +165,12 @@ window.BTW = window.BTW || {};
       this.isStealthMission = !!(mapDef && mapDef.isStealthMission);
       this.stealthSpottedCount = 0;
       this.stealthReinforceCooldown = 0;
+      this.isGeneratorSiege = !!(mapDef && mapDef.isGeneratorSiege);
+      this.playerGenerator = null;
+      this.generators = [];
+      this.genWaveTimer = 4.5;
+      this.genWaveNumber = 0;
+      this.genWaveInterval = (mapDef && mapDef.waveInterval) || 18;
       this.objectivePoint = (mapDef && mapDef.objectivePoint) ? { ...mapDef.objectivePoint } : null;
       this.isTerritory = !!(mapDef && (mapDef.id === 'territory_war' || mapDef.isTerritory));
       const twCfg = (this.isTerritory && this.territorySetupConfig) ? this.territorySetupConfig : {};
@@ -489,6 +495,40 @@ window.BTW = window.BTW || {};
             se.stealthAlertTimer = 0;
             se.stealthLastHp = se.hp;
           }
+        }
+      }
+
+      if (this.isGeneratorSiege && mapDef) {
+        if (mapDef.playerGenerator) {
+          const pg = mapDef.playerGenerator;
+          this.playerGenerator = {
+            x: pg.x,
+            z: pg.z,
+            hp: pg.hp || 1500,
+            maxHp: pg.hp || 1500,
+            radius: pg.radius || 2.2,
+            team: 'player',
+            name: 'Home Generator'
+          };
+        }
+        if (Array.isArray(mapDef.enemyGenerators)) {
+          this.generators = mapDef.enemyGenerators.map((g, idx) => ({
+            id: g.id || `gen_${idx}`,
+            name: g.name || `Generator ${idx + 1}`,
+            x: g.x,
+            z: g.z,
+            radius: g.radius || 2.8,
+            owner: 'enemy',
+            captureProgress: 0,
+            wavePool: Array.isArray(g.wavePool) ? [...g.wavePool] : ['1', '2', '3']
+          }));
+        }
+        const startAllies = mapDef.startingAllies || 1;
+        const startPool = ['tiger_assault', 'speed'];
+        for (let i = 0; i < startAllies; i++) {
+          const baseX = (this.playerGenerator ? this.playerGenerator.x + 2.2 : playerSpawn.x + 1.5);
+          const baseZ = (this.playerGenerator ? this.playerGenerator.z : playerSpawn.z) + (i - (startAllies - 1) * 0.5) * 2.2;
+          this.spawnTerritoryUnit(startPool[i % startPool.length], baseX, baseZ, 'player');
         }
       }
 
@@ -877,7 +917,10 @@ window.BTW = window.BTW || {};
 
     updateRemotePlayerState(packet) {
       if (!this.remotePlayers) return;
-      const rp = this.remotePlayers.get(packet.id);
+      let rp = this.remotePlayers.get(packet.id);
+      if (!rp && this.remotePlayers.size === 1) {
+        rp = this.remotePlayers.values().next().value;
+      }
       if (rp && !rp.dead) {
         rp.targetX = packet.x;
         rp.targetZ = packet.z;
@@ -2992,6 +3035,20 @@ window.BTW = window.BTW || {};
               }
             }
             }
+          } else if (this.isGeneratorSiege && this.generators && this.generators.length > 0) {
+            let bestGen = null;
+            let bestGenD = 999;
+            for (const g of this.generators) {
+              if (g.owner !== 'player') {
+                const dg = Math.hypot(g.x - tank.x, g.z - tank.z);
+                if (dg < bestGenD) { bestGenD = dg; bestGen = g; }
+              }
+            }
+            if (bestGen) {
+              targetPos = { x: bestGen.x, z: bestGen.z };
+            } else if (this.playerGenerator) {
+              targetPos = { x: this.playerGenerator.x, z: this.playerGenerator.z };
+            }
           } else {
           if (this.strongpoints) {
             // Priority 1: Uncaptured outposts in tank's assigned frontline sector
@@ -3714,7 +3771,7 @@ window.BTW = window.BTW || {};
       const roll = Math.random();
       if (roll < 0.52) {
         const baseCrateCoins = 15 + Math.floor(Math.random() * 16);
-        const crateCoins = (!this.isDuel && !this.isTerritory) ? Math.max(1, Math.round(baseCrateCoins * 0.5)) : baseCrateCoins;
+        const crateCoins = (!this.isDuel && !this.isTerritory && !this.isSurvival) ? Math.max(1, Math.round(baseCrateCoins * 0.5)) : baseCrateCoins;
         this.spawnCoins(x, z, crateCoins);
       } else if (roll < 0.80) {
         this.createPickup('medkit', x, z);
@@ -3799,6 +3856,17 @@ window.BTW = window.BTW || {};
             isBallistic: !!(opts && opts.isBallistic),
             isSharp: !!(opts && opts.isSharp)
           });
+        }
+      }
+
+      if (this.isGeneratorSiege && this.playerGenerator && this.playerGenerator.hp > 0 && owner !== 'player') {
+        const dCore = Math.hypot(x - this.playerGenerator.x, z - this.playerGenerator.z);
+        const maxRange = radius + (this.playerGenerator.radius || 2.2);
+        if (dCore <= maxRange) {
+          const falloff = 1.0 - 0.75 * Math.min(1, dCore / Math.max(0.001, maxRange));
+          const dmg = Math.round(maxDamage * falloff);
+          this.playerGenerator.hp = Math.max(0, this.playerGenerator.hp - dmg);
+          this.addTextPopup(this.playerGenerator.x, this.playerGenerator.z, `-${dmg}`, '#33ccff');
         }
       }
 
@@ -3974,11 +4042,13 @@ window.BTW = window.BTW || {};
           }
           if (!this.isCoopGuest()) {
             const killer = shooterTank || tank.lastAttacker;
-            const isPlayerKill = !!(killer && (killer.isPlayer || killer === this.player));
+            const isPlayerKill = !!(killer && (killer.isPlayer || killer === this.player || (this.isCoop && killer.isTeammate)));
 
-            // Only enemies killed directly by the player drop coins (doubled: 2-10), and spawn tokens only in territory war!
+            // Only enemies killed directly by the player (or co-op teammates) drop coins
             if (isPlayerKill) {
-              const enemyCoins = (1 + Math.floor(Math.random() * 5)) * 2;
+              const enemyCoins = this.isSurvival
+                ? Math.max(16, Math.round((tank.coins || 20) * 1.25))
+                : (1 + Math.floor(Math.random() * 5)) * 2;
               this.spawnCoins(tank.x, tank.z, enemyCoins);
               if (this.isTerritory) {
                 this.createPickup('spawn_token', tank.x, tank.z, { bob: Math.random() * 6 });
@@ -6278,6 +6348,27 @@ window.BTW = window.BTW || {};
       if (this.remotePlayers) {
         let nearbyDownedAlly = null;
         for (const [rId, rp] of this.remotePlayers.entries()) {
+          if (rp.targetX !== undefined && rp.targetZ !== undefined && dt > 0) {
+            const prevX = rp.x;
+            const prevZ = rp.z;
+            const distToTarget = Math.hypot(rp.targetX - rp.x, rp.targetZ - rp.z);
+            if (distToTarget > 2.5) {
+              rp.x = rp.targetX;
+              rp.z = rp.targetZ;
+            } else {
+              const alpha = Math.min(1, 18.0 * dt);
+              rp.x += (rp.targetX - rp.x) * alpha;
+              rp.z += (rp.targetZ - rp.z) * alpha;
+            }
+            rp.vx = (rp.x - prevX) / dt;
+            rp.vz = (rp.z - prevZ) / dt;
+          }
+          if (rp.targetBodyAngle !== undefined) {
+            rp.bodyAngle += angleDiff(rp.bodyAngle || 0, rp.targetBodyAngle) * Math.min(1, 16.0 * dt);
+          }
+          if (rp.targetTurretAngle !== undefined) {
+            rp.turretAngle += angleDiff(rp.turretAngle || 0, rp.targetTurretAngle) * Math.min(1, 18.0 * dt);
+          }
           if (rp.flash > 0) rp.flash = Math.max(0, rp.flash - dt);
           if (rp.recoil > 0) rp.recoil = Math.max(0, rp.recoil - dt * 5.5);
           if (rp.shieldTimer > 0) rp.shieldTimer = Math.max(0, rp.shieldTimer - dt);
@@ -6426,8 +6517,10 @@ window.BTW = window.BTW || {};
       this.updateAITeamUpgrades(dt);
       this.updateTeamPassiveRegen(dt);
 
-      // 3. Survival & Territory Wave Spawner & Player Respawn
-      if (this.isTerritory) {
+      // 3. Survival, Generator Siege & Territory Wave Spawner & Player Respawn
+      if (this.isGeneratorSiege) {
+        this.updateGeneratorSiege(dt);
+      } else if (this.isTerritory) {
         this.updateStrongpoints(dt);
         if (!this.isCoopGuest()) {
           this.territoryWaveTimer -= dt;
@@ -6845,6 +6938,112 @@ window.BTW = window.BTW || {};
       return Array.from(visited);
     }
 
+    updateGeneratorSiege(dt) {
+      if (!this.isGeneratorSiege || !this.generators) return;
+      const p = this.player;
+
+      // 1. Generator Capture Progress & Conversion
+      for (const g of this.generators) {
+        if (g.owner === 'player') continue;
+        const playerIn = !!(p && !p.dead && Math.hypot(p.x - g.x, p.z - g.z) <= g.radius);
+        const allyIn = (this.allies || []).some((a) => a && !a.dead && Math.hypot(a.x - g.x, a.z - g.z) <= g.radius);
+        const enemyIn = (this.enemies || []).some((e) => e && !e.dead && Math.hypot(e.x - g.x, e.z - g.z) <= g.radius + 0.6);
+
+        if (playerIn) {
+          const rate = enemyIn ? 22 : 35;
+          g.captureProgress = Math.min(100, (g.captureProgress || 0) + rate * dt);
+        } else if (allyIn && !enemyIn) {
+          g.captureProgress = Math.min(100, (g.captureProgress || 0) + 14 * dt);
+        } else if ((g.captureProgress || 0) > 0) {
+          g.captureProgress = Math.max(0, g.captureProgress - 5 * dt);
+        }
+
+        if (g.captureProgress >= 100) {
+          g.captureProgress = 100;
+          g.owner = 'player';
+          this.addParticles(g.x, 0.8, g.z, 28, '#38bdf8', 7.5, 0.4, 14, 1.4);
+          this.addTextPopup(g.x, g.z, `${g.name.toUpperCase()} CAPTURED! +ALLIES`, '#38bdf8');
+          if (window.BTW && window.BTW.Audio && typeof window.BTW.Audio.levelUp === 'function') {
+            window.BTW.Audio.levelUp();
+          }
+          if (this.playerGenerator && this.playerGenerator.hp > 0) {
+            const healAmt = Math.round(this.playerGenerator.maxHp * 0.15);
+            this.playerGenerator.hp = Math.min(this.playerGenerator.maxHp, this.playerGenerator.hp + healAmt);
+          }
+          this.coinsEarned += 40;
+          if (this.game && typeof this.game.addCoins === 'function') this.game.addCoins(40);
+
+          const reinforcePool = ['tiger_assault', 'speed'];
+          for (let i = 0; i < 2; i++) {
+            const ang = (Math.PI * 2 * i) / 2;
+            this.spawnTerritoryUnit(reinforcePool[i], g.x + Math.cos(ang) * 1.4, g.z + Math.sin(ang) * 1.4, 'player');
+          }
+        }
+      }
+
+      // 2. Escalating Enemy & Allied Wave Spawner
+      this.genWaveTimer -= dt;
+      if (this.genWaveTimer <= 0) {
+        this.genWaveNumber += 1;
+        this.genWaveTimer = this.genWaveInterval || 18;
+        const w = this.genWaveNumber;
+
+        const activeEnemyGens = this.generators.filter((g) => g.owner === 'enemy');
+        if (activeEnemyGens.length > 0 && (this.enemies || []).length < 38) {
+          // Waves start small (1 per generator on Wave 1) and grow over time
+          const basePerGen = w === 1 ? 1 : (w === 2 ? 1 : Math.min(4, 1 + Math.floor(w * 0.55)));
+          const extraCount = w === 2 ? 1 : 0;
+          const bonusHeavyPool = w >= 5 ? ['5', '6', '8', '9'] : (w >= 3 ? ['4', '5'] : []);
+
+          if (p && !p.dead) {
+            this.addTextPopup(p.x, p.z - 1.2, `WAVE ${w} INCOMING!`, '#ff5555');
+          }
+
+          activeEnemyGens.forEach((g, idx) => {
+            const count = basePerGen + (idx < extraCount ? 1 : 0);
+            const pool = g.wavePool && g.wavePool.length > 0 ? g.wavePool : ['1', '2', '3'];
+            const unlockedLen = w === 1 ? 1 : (w === 2 ? Math.min(2, pool.length) : pool.length);
+            for (let k = 0; k < count; k++) {
+              const ang = Math.random() * Math.PI * 2;
+              const sx = Math.max(1.5, Math.min(this.cols - 1.5, g.x + Math.cos(ang) * 1.35));
+              const sz = Math.max(1.5, Math.min(this.rows - 1.5, g.z + Math.sin(ang) * 1.35));
+              let code = pool[Math.floor(Math.random() * unlockedLen)];
+              if (bonusHeavyPool.length > 0 && k === count - 1 && Math.random() < 0.35) {
+                code = bonusHeavyPool[Math.floor(Math.random() * bonusHeavyPool.length)];
+              }
+              const se = this.spawnEnemy(code, sx, sz, (this.enemyScaleMult || 1.0) * (1 + Math.min(0.35, (w - 1) * 0.04)));
+              if (se) {
+                se.isGeneratorWaveEnemy = true;
+              }
+            }
+          });
+        }
+
+        // Spawn allied reinforcements from Home Generator & captured Enemy Generators
+        const maxAllies = 14;
+        const aliveAllies = (this.allies || []).filter((a) => a && !a.dead).length;
+        let slotsLeft = Math.max(0, maxAllies - aliveAllies);
+        const allyPool = ['tiger_assault', 'speed', 'heal', 'sniper'];
+
+        if (slotsLeft > 0 && this.playerGenerator && this.playerGenerator.hp > 0) {
+          const defKey = allyPool[w % 2];
+          this.spawnTerritoryUnit(defKey, this.playerGenerator.x + 1.8, this.playerGenerator.z + (Math.random() - 0.5) * 2.0, 'player');
+          slotsLeft -= 1;
+        }
+        for (const g of this.generators) {
+          if (slotsLeft <= 0) break;
+          if (g.owner === 'player') {
+            const perCap = (w % 2 === 0 && slotsLeft >= 2) ? 2 : 1;
+            for (let j = 0; j < perCap && slotsLeft > 0; j++) {
+              const defKey = allyPool[(w + j) % allyPool.length];
+              this.spawnTerritoryUnit(defKey, g.x + (Math.random() - 0.5) * 1.8, g.z + (Math.random() - 0.5) * 1.8, 'player');
+              slotsLeft -= 1;
+            }
+          }
+        }
+      }
+    }
+
     pickFogExploreTarget(groupIdx) {
       const sectors = [
         [0.15, 0.45, 0.15, 0.48], // NW
@@ -7091,6 +7290,35 @@ window.BTW = window.BTW || {};
           this.moveTank(e, step.mx * e.speed * speedMult * slowMult, step.mz * e.speed * speedMult * slowMult, dt);
           return;
         }
+      }
+
+      if (this.isGeneratorSiege && this.playerGenerator && this.playerGenerator.hp > 0 && !clearLOS) {
+        const pg = this.playerGenerator;
+        const dGen = Math.hypot(pg.x - e.x, pg.z - e.z);
+        const genLOS = dGen <= e.range * 1.05 && this.hasLineOfSight(e.x, e.z, pg.x, pg.z, false);
+        const genAngle = Math.atan2(pg.z - e.z, pg.x - e.x);
+        if (genLOS) {
+          e.turretAngle = rotateToward(e.turretAngle, genAngle, 5.2 * dt);
+          if (dGen > Math.min(6.0, e.range * 0.65)) {
+            this.moveTank(e, Math.cos(genAngle) * e.speed * 0.75, Math.sin(genAngle) * e.speed * 0.75, dt);
+          }
+          if (e.fireCooldown <= 0 && Math.abs(angleDiff(e.turretAngle, genAngle)) < 0.25) {
+            this.fireTank(e);
+            e.fireCooldown = e.reload * (0.95 + Math.random() * 0.2);
+          }
+          return;
+        }
+        e.genStepTimer = (e.genStepTimer || 0) - dt;
+        if (!e.genStepVec || e.genStepTimer <= 0) {
+          e.genStepVec = this.getFogExploreStep(e.x, e.z, pg.x, pg.z);
+          e.genStepTimer = 0.35 + Math.random() * 0.15;
+        }
+        const step = e.genStepVec;
+        const lookAng = Math.atan2(step.mz, step.mx);
+        e.turretAngle = rotateToward(e.turretAngle, lookAng, 4.5 * dt);
+        const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+        this.moveTank(e, step.mx * e.speed * 0.9 * slowMult, step.mz * e.speed * 0.9 * slowMult, dt);
+        return;
       }
 
       // Boss phase cycling
@@ -7838,6 +8066,18 @@ window.BTW = window.BTW || {};
             }
           }
           if (b.life <= 0) break;
+
+          // Check Generator Siege Home Generator hits
+          if (this.isGeneratorSiege && b.owner === 'enemy' && this.playerGenerator && this.playerGenerator.hp > 0) {
+            const dCore = Math.hypot(b.x - this.playerGenerator.x, b.z - this.playerGenerator.z);
+            if (dCore <= (this.playerGenerator.radius || 2.2)) {
+              this.playerGenerator.hp = Math.max(0, this.playerGenerator.hp - b.damage);
+              this.addParticles(b.x, 0.5, b.z, 8, '#33ccff', 4.0, 0.16, 7, 1.0);
+              this.addTextPopup(b.x, b.z, `-${Math.round(b.damage)}`, '#ffcc00');
+              b.life = 0;
+              break;
+            }
+          }
 
           // Check Territory War Citadel Core hits
           if (this.isTerritory) {
@@ -8902,14 +9142,22 @@ window.BTW = window.BTW || {};
       const scaleMult = 1 + (w - 1) * 0.14;
 
       if (w % 5 === 0) {
-        // Boss every 5th wave! Spawn at the valid spawn point farthest from the player
+        // Boss every 5th wave! Spawn at the valid spawn point farthest from all alive players
         let bossSp = spawnPoints[0];
-        if (this.player) {
+        const alivePlayers = [
+          this.player,
+          ...(this.remotePlayers ? Array.from(this.remotePlayers.values()).filter((rp) => rp && rp.isTeammate) : [])
+        ].filter((pl) => pl && !pl.dead && !pl.downed);
+        if (alivePlayers.length > 0) {
           let bestDist = -1;
           for (const sp of spawnPoints) {
-            const d = Math.hypot(sp[0] - this.player.x, sp[1] - this.player.z);
-            if (d > bestDist) {
-              bestDist = d;
+            let minP = Infinity;
+            for (const pl of alivePlayers) {
+              const d = Math.hypot(sp[0] - pl.x, sp[1] - pl.z);
+              if (d < minP) minP = d;
+            }
+            if (minP > bestDist) {
+              bestDist = minP;
               bossSp = sp;
             }
           }
@@ -8972,6 +9220,16 @@ window.BTW = window.BTW || {};
         }
       }
 
+      if (w > 1) {
+        const waveBonus = 30 + (w - 1) * 15;
+        this.coinsEarned += waveBonus;
+        if (this.game && typeof this.game.addCoins === 'function') {
+          this.game.addCoins(waveBonus);
+        }
+        if (this.player) {
+          this.addTextPopup(this.player.x, this.player.z - 0.8, `WAVE ${w - 1} CLEAR! +${waveBonus} COINS`, '#ffd700');
+        }
+      }
       if (this.player) {
         this.addTextPopup(this.player.x, this.player.z, `WAVE ${w}!`, '#ffcc33');
       }
