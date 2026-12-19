@@ -959,11 +959,14 @@ window.BTW = window.BTW || {};
     }
 
     getLobbyApiBase() {
+      if (this._disableHttpLobbyApi) return '';
       if (typeof window !== 'undefined') {
         if (window.BTW_LOBBY_SERVER) return String(window.BTW_LOBBY_SERVER).replace(/\/+$/, '');
         const isNativeCapacitor = !!(window.Capacitor && (typeof window.Capacitor.isNativePlatform !== 'function' || window.Capacitor.isNativePlatform()));
         if (isNativeCapacitor) return '';
         if (window.location && /^https?:$/i.test(window.location.protocol)) {
+          const host = String(window.location.hostname || '').toLowerCase();
+          if (host.endsWith('.github.io') || host.endsWith('.itch.io') || host.endsWith('.itch.zone')) return '';
           return window.location.origin;
         }
       }
@@ -1089,22 +1092,36 @@ window.BTW = window.BTW || {};
       }
     }
 
+    lobbyLog(msg, detail) {
+      const ts = new Date().toISOString().slice(11, 23);
+      const entry = detail !== undefined ? `[Lobby ${ts}] ${msg}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : `[Lobby ${ts}] ${msg}`;
+      if (typeof window !== 'undefined') {
+        if (!Array.isArray(window.BTW_LOBBY_LOGS)) window.BTW_LOBBY_LOGS = [];
+        window.BTW_LOBBY_LOGS.push(entry);
+        if (window.BTW_LOBBY_LOGS.length > 80) window.BTW_LOBBY_LOGS.shift();
+      }
+      console.log(entry);
+    }
+
     becomeDirectoryHub() {
       if (this.isDirectoryHub || this._becomingDirHub || this._dirHubPeer) return;
       if (typeof Peer === 'undefined') return;
       this._becomingDirHub = true;
       this._dirLobbies = this._dirLobbies || new Map();
+      this.lobbyLog('Attempting to become directory hub');
       let hubPeer = null;
       try {
         hubPeer = new Peer('btw-lobby-directory-v1', this.getPeerOptions());
       } catch (e) {
         this._becomingDirHub = false;
+        this.lobbyLog('Directory hub init error', e && e.message);
         return;
       }
       hubPeer.on('open', () => {
         this._becomingDirHub = false;
         this.isDirectoryHub = true;
         this._dirHubPeer = hubPeer;
+        this.lobbyLog('Became directory hub (btw-lobby-directory-v1)');
         if (this.isHost && this.roomId) {
           const p = this.buildLobbyPayload();
           this._dirLobbies.set(p.code, { ...p, updatedAt: Date.now() });
@@ -1119,19 +1136,26 @@ window.BTW = window.BTW || {};
           }
           if ((msg.type === 'lobby_register' || msg.type === 'lobby_heartbeat') && msg.lobby && msg.lobby.code) {
             this._dirLobbies.set(msg.lobby.code, { ...msg.lobby, updatedAt: now });
+            this.lobbyLog(`Hub stored lobby ${msg.lobby.code}`, { count: this._dirLobbies.size });
           } else if (msg.type === 'lobby_leave' && msg.code) {
             this._dirLobbies.delete(msg.code);
+            this.lobbyLog(`Hub removed lobby ${msg.code}`);
           } else if (msg.type === 'lobby_list') {
             try {
-              conn.send({ type: 'lobby_list_res', lobbies: Array.from(this._dirLobbies.values()) });
-            } catch (e) {}
+              const list = Array.from(this._dirLobbies.values());
+              conn.send({ type: 'lobby_list_res', lobbies: list });
+              this.lobbyLog('Hub served lobby_list', { count: list.length });
+            } catch (e) {
+              this.lobbyLog('Hub send lobby_list_res failed', e && e.message);
+            }
           }
         });
       });
-      hubPeer.on('error', () => {
+      hubPeer.on('error', (err) => {
         this._becomingDirHub = false;
         this.isDirectoryHub = false;
         if (this._dirHubPeer === hubPeer) this._dirHubPeer = null;
+        this.lobbyLog('Directory hub error', err ? `${err.type || ''} ${err.message || err}` : 'unknown');
         try { hubPeer.destroy(); } catch (e) {}
       });
     }
@@ -1156,6 +1180,7 @@ window.BTW = window.BTW || {};
       if (action === 'lobby_leave') return;
       if (this._dirConnecting || typeof Peer === 'undefined') return;
       this._dirConnecting = true;
+      this.lobbyLog('Host connecting to directory hub', action);
       try {
         if (this._dirClientPeer) {
           try { this._dirClientPeer.destroy(); } catch (e) {}
@@ -1164,18 +1189,19 @@ window.BTW = window.BTW || {};
         const cp = new Peer(this.getPeerOptions());
         this._dirClientPeer = cp;
         let done = false;
-        const failToHub = () => {
+        const failToHub = (err) => {
           if (done) return;
           done = true;
           clearTimeout(timer);
           this._dirConnecting = false;
+          this.lobbyLog('Host dir connect failed -> promoting self', err ? `${err.type || ''} ${err.message || ''}` : 'timeout');
           if (this._dirClientPeer === cp) {
             try { cp.destroy(); } catch (e) {}
             this._dirClientPeer = null;
           }
           if (this.isHost && this.roomId) this.becomeDirectoryHub();
         };
-        const timer = setTimeout(failToHub, 3000);
+        const timer = setTimeout(() => failToHub('timeout'), 5000);
         cp.on('open', () => {
           if (done) return;
           const dc = cp.connect('btw-lobby-directory-v1', { reliable: true });
@@ -1185,6 +1211,7 @@ window.BTW = window.BTW || {};
             clearTimeout(timer);
             this._dirConnecting = false;
             this._dirConn = dc;
+            this.lobbyLog('Host connected to directory hub & sent', action);
             try { dc.send(msg); } catch (e) {}
           });
           dc.on('close', () => {
@@ -1195,10 +1222,11 @@ window.BTW = window.BTW || {};
         cp.on('error', failToHub);
       } catch (e) {
         this._dirConnecting = false;
+        this.lobbyLog('syncLobbyToPeerDir exception', e && e.message);
       }
     }
 
-    fetchPeerDirLobbies(timeoutMs = 2400) {
+    fetchPeerDirLobbies(timeoutMs = 6000) {
       if (this.isDirectoryHub && this._dirLobbies) {
         const now = Date.now();
         for (const [k, v] of this._dirLobbies.entries()) {
@@ -1209,42 +1237,82 @@ window.BTW = window.BTW || {};
       if (typeof Peer === 'undefined') return Promise.resolve([]);
       return new Promise((resolve) => {
         let settled = false;
-        let tempPeer = null;
-        let dc = null;
-        const finish = (list) => {
+        const finish = (list, reason = 'ok') => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
-          try { if (dc) dc.close(); } catch (e) {}
-          try { if (tempPeer) tempPeer.destroy(); } catch (e) {}
+          if (reason !== 'ok') this.lobbyLog('fetchPeerDirLobbies ended', reason);
+          else this.lobbyLog('fetchPeerDirLobbies received', { count: Array.isArray(list) ? list.length : 0 });
           resolve(Array.isArray(list) ? list : []);
         };
-        const timer = setTimeout(() => finish([]), timeoutMs);
+        const timer = setTimeout(() => {
+          if (this._dirQueryConn) {
+            try { this._dirQueryConn.close(); } catch (e) {}
+            this._dirQueryConn = null;
+          }
+          finish([], 'timeout');
+        }, timeoutMs);
 
-        const queryWithPeer = (pObj) => {
+        const requestFromConn = (dc) => {
+          const onData = (msg) => {
+            if (msg && msg.type === 'lobby_list_res') {
+              dc.off('data', onData);
+              finish(msg.lobbies || [], 'ok');
+            }
+          };
+          dc.on('data', onData);
           try {
-            dc = pObj.connect('btw-lobby-directory-v1', { reliable: true });
-            dc.on('open', () => {
-              try { dc.send({ type: 'lobby_list' }); } catch (e) { finish([]); }
-            });
-            dc.on('data', (msg) => {
-              if (msg && msg.type === 'lobby_list_res') {
-                finish(msg.lobbies || []);
-              }
-            });
-            dc.on('error', () => finish([]));
-            dc.on('close', () => finish([]));
+            dc.send({ type: 'lobby_list' });
           } catch (e) {
-            finish([]);
+            dc.off('data', onData);
+            finish([], 'send_failed');
           }
         };
 
-        try {
-          tempPeer = new Peer(this.getPeerOptions());
-          tempPeer.on('open', () => queryWithPeer(tempPeer));
-          tempPeer.on('error', () => finish([]));
-        } catch (e) {
-          finish([]);
+        if (this._dirQueryConn && this._dirQueryConn.open) {
+          requestFromConn(this._dirQueryConn);
+          return;
+        }
+
+        const connectFromPeer = (qp) => {
+          try {
+            const dc = qp.connect('btw-lobby-directory-v1', { reliable: true });
+            dc.on('open', () => {
+              this._dirQueryConn = dc;
+              requestFromConn(dc);
+            });
+            dc.on('close', () => {
+              if (this._dirQueryConn === dc) this._dirQueryConn = null;
+            });
+            dc.on('error', (err) => {
+              if (this._dirQueryConn === dc) this._dirQueryConn = null;
+              finish([], err ? `conn_err:${err.type || err.message}` : 'conn_err');
+            });
+          } catch (e) {
+            finish([], `connect_ex:${e && e.message}`);
+          }
+        };
+
+        if (this._dirQueryPeer && this._dirQueryPeer.open && !this._dirQueryPeer.disconnected && !this._dirQueryPeer.destroyed) {
+          connectFromPeer(this._dirQueryPeer);
+        } else {
+          try {
+            if (this._dirQueryPeer) {
+              try { this._dirQueryPeer.destroy(); } catch (e) {}
+            }
+            const qp = new Peer(this.getPeerOptions());
+            this._dirQueryPeer = qp;
+            qp.on('open', () => connectFromPeer(qp));
+            qp.on('error', (err) => {
+              const errStr = err ? `${err.type || ''} ${err.message || ''}` : 'peer_err';
+              if (err && err.type === 'peer-unavailable') {
+                this._dirQueryConn = null;
+              }
+              finish([], `peer_err:${errStr}`);
+            });
+          } catch (e) {
+            finish([], `peer_init_ex:${e && e.message}`);
+          }
         }
       });
     }
@@ -1268,8 +1336,13 @@ window.BTW = window.BTW || {};
           if (res.ok) {
             const data = await res.json();
             if (data && Array.isArray(data.lobbies)) serverLobbies = data.lobbies;
+          } else {
+            if (res.status === 404 || res.status === 405) this._disableHttpLobbyApi = true;
+            this.lobbyLog('HTTP /api/lobbies status', res.status);
           }
-        } catch (e) {}
+        } catch (e) {
+          this.lobbyLog('HTTP /api/lobbies failed', e && e.message);
+        }
       }
       const peerDirLobbies = filterList(await this.fetchPeerDirLobbies());
       const localLobbies = filterList(this.getLocalLobbyStore());
@@ -1283,7 +1356,15 @@ window.BTW = window.BTW || {};
       for (const l of serverLobbies) {
         if (l && l.code) merged.set(l.code, l);
       }
-      return Array.from(merged.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const result = Array.from(merged.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      this.lobbyLog('fetchLobbies summary', {
+        mode: filterMode,
+        local: localLobbies.length,
+        peerDir: peerDirLobbies.length,
+        server: serverLobbies.length,
+        total: result.length
+      });
+      return result;
     }
 
     cleanup() {
@@ -1300,6 +1381,14 @@ window.BTW = window.BTW || {};
       if (this._dirClientPeer) {
         try { this._dirClientPeer.destroy(); } catch (e) {}
         this._dirClientPeer = null;
+      }
+      if (this._dirQueryConn) {
+        try { this._dirQueryConn.close(); } catch (e) {}
+        this._dirQueryConn = null;
+      }
+      if (this._dirQueryPeer) {
+        try { this._dirQueryPeer.destroy(); } catch (e) {}
+        this._dirQueryPeer = null;
       }
       if (this._dirHubPeer) {
         try { this._dirHubPeer.destroy(); } catch (e) {}

@@ -3074,42 +3074,48 @@ window.BTW = window.BTW || {};
     async refreshLobbyBrowser() {
       const listEl = document.getElementById('mp-lobby-list');
       if (!listEl || !this.net || typeof this.net.fetchLobbies !== 'function') return;
-      const modeFilter = this.selectedMpMode === 'coop' ? 'coop' : 'duel';
-      const lobbies = await this.net.fetchLobbies(modeFilter);
-      if (!lobbies.length) {
-        const codeRow = document.getElementById('code-join-row');
-        if (codeRow) codeRow.style.display = 'flex';
-        listEl.innerHTML = `<div style="font-size:12px; color:#8fa6bf; padding:10px 4px; text-align:center;">No open ${modeFilter === 'coop' ? 'Co-Op' : 'Duel'} lobbies right now. Enter a 4-letter code above or create a room!</div>`;
-        return;
-      }
-      const modeLabel = (m) => {
-        if (m === 'coop_campaign') return 'CO-OP CAMPAIGN';
-        if (m === 'duel') return '1V1 DUEL';
-        return 'CO-OP';
-      };
-      listEl.innerHTML = lobbies.map((l) => {
-        const isFull = l.playerCount >= l.maxPlayers;
-        const disabled = isFull;
-        const btnText = isFull ? 'FULL' : (l.inMatch ? 'JOIN (WAIT)' : 'JOIN');
-        const btnClass = disabled ? '' : (l.inMatch ? 'btn-gold' : 'btn-green');
-        const matchTag = l.inMatch ? ' • <span style="color:#fbbf24;">IN MATCH</span>' : '';
-        return `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; background:#192334; border:1px solid #2f425e; border-radius:5px; padding:8px 10px;">
-            <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
-              <div style="font-size:12.5px; font-weight:800; color:#f3f7fc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${l.lobbyName} <span style="color:#ffd54f; font-size:11px;">[${l.code}]</span></div>
-              <div style="font-size:11px; color:#8fa6bf;">${modeLabel(l.mode)} • Host: ${l.hostTank} • Players: ${l.playerCount}/${l.maxPlayers}${matchTag}</div>
+      if (this._refreshingLobbies) return;
+      this._refreshingLobbies = true;
+      try {
+        const modeFilter = this.selectedMpMode === 'coop' ? 'coop' : 'duel';
+        const lobbies = await this.net.fetchLobbies(modeFilter);
+        if (!lobbies.length) {
+          const codeRow = document.getElementById('code-join-row');
+          if (codeRow) codeRow.style.display = 'flex';
+          listEl.innerHTML = `<div style="font-size:12px; color:#8fa6bf; padding:10px 4px; text-align:center;">No open ${modeFilter === 'coop' ? 'Co-Op' : 'Duel'} lobbies right now. Enter a 4-letter code above or create a room!</div>`;
+          return;
+        }
+        const modeLabel = (m) => {
+          if (m === 'coop_campaign') return 'CO-OP CAMPAIGN';
+          if (m === 'duel') return '1V1 DUEL';
+          return 'CO-OP';
+        };
+        listEl.innerHTML = lobbies.map((l) => {
+          const isFull = l.playerCount >= l.maxPlayers;
+          const disabled = isFull;
+          const btnText = isFull ? 'FULL' : (l.inMatch ? 'JOIN (WAIT)' : 'JOIN');
+          const btnClass = disabled ? '' : (l.inMatch ? 'btn-gold' : 'btn-green');
+          const matchTag = l.inMatch ? ' • <span style="color:#fbbf24;">IN MATCH</span>' : '';
+          return `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; background:#192334; border:1px solid #2f425e; border-radius:5px; padding:8px 10px;">
+              <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+                <div style="font-size:12.5px; font-weight:800; color:#f3f7fc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${l.lobbyName} <span style="color:#ffd54f; font-size:11px;">[${l.code}]</span></div>
+                <div style="font-size:11px; color:#8fa6bf;">${modeLabel(l.mode)} • Host: ${l.hostTank} • Players: ${l.playerCount}/${l.maxPlayers}${matchTag}</div>
+              </div>
+              <button type="button" class="btn btn-sm ${btnClass}" data-join-code="${l.code}" ${disabled ? 'disabled' : ''}>${btnText}</button>
             </div>
-            <button type="button" class="btn btn-sm ${btnClass}" data-join-code="${l.code}" ${disabled ? 'disabled' : ''}>${btnText}</button>
-          </div>
-        `;
-      }).join('');
-      listEl.querySelectorAll('[data-join-code]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          window.BTW.Audio.uiClick();
-          const code = btn.getAttribute('data-join-code');
-          if (code && this.joinRoomByCode) this.joinRoomByCode(code);
+          `;
+        }).join('');
+        listEl.querySelectorAll('[data-join-code]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            window.BTW.Audio.uiClick();
+            const code = btn.getAttribute('data-join-code');
+            if (code && this.joinRoomByCode) this.joinRoomByCode(code);
+          });
         });
-      });
+      } finally {
+        this._refreshingLobbies = false;
+      }
     },
 
     setMpLobbyView(view = 'cards') {
