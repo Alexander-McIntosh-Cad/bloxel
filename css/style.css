@@ -2918,7 +2918,7 @@ button, input, select, textarea {
 }
 
 @media screen and (orientation: portrait) and (max-width: 900px), screen and (max-aspect-ratio: 1/1) and (max-width: 768px) {
-  #orientation-lock-screen {
+  body.in-active-match #orientation-lock-screen {
     display: flex;
   }
 }

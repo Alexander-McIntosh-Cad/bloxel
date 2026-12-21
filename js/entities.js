@@ -218,6 +218,7 @@ window.BTW = window.BTW || {};
       this.elapsed = 0;
       this.wave = 1;
       this.waveCooldown = 1.5;
+      this.spawnGraceTimer = (!isDuel && !this.isTerritory) ? 1.5 : 0;
 
       let playerSpawn = null;
       let p1Spawn = null;
@@ -923,8 +924,9 @@ window.BTW = window.BTW || {};
       }
       if (rp) {
         if (this.isTerritory && packet.dead !== undefined) {
+          const wasDead = !!rp.dead;
           rp.dead = !!packet.dead;
-          if (!rp.dead && packet.hp > 0) {
+          if (wasDead && !rp.dead && packet.hp > 0) {
             rp.downed = false;
             rp.x = packet.x;
             rp.z = packet.z;
@@ -4028,6 +4030,7 @@ window.BTW = window.BTW || {};
             this.playerRespawnTimer = 5.0;
             const best = this.findBestPlayerRespawn();
             this.respawnPos = { x: best.x, z: best.z };
+            this.respawnTargetName = best.name;
           }
           this.shake = Math.max(this.shake, 0.45);
           window.BTW.Audio.explode(true);
@@ -4036,7 +4039,6 @@ window.BTW = window.BTW || {};
           const hullCol = (tank.def && tank.def.hullColor) || '#4cd964';
           this.addParticles(tank.x, 0.35, tank.z, 22, hullCol, 5.8, 0.20, 12, 0.0);
           this.addParticles(tank.x, 0.45, tank.z, 16, '#ff7722', 6.2, 0.22, 8, 0.95);
-          this.respawnTargetName = best.name;
           this.addTextPopup(tank.x, tank.z, 'TANK DESTROYED - REINFORCING...', '#ff4444');
           return;
         }
@@ -6025,6 +6027,7 @@ window.BTW = window.BTW || {};
 
     update(dt, input) {
       this.elapsed += dt;
+      if (this.spawnGraceTimer > 0) this.spawnGraceTimer = Math.max(0, this.spawnGraceTimer - dt);
       if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.6);
       if (this.dynLight.radius > 0) this.dynLight.radius = Math.max(0, this.dynLight.radius - dt * 26.0);
 
@@ -6974,6 +6977,17 @@ window.BTW = window.BTW || {};
       return Array.from(visited);
     }
 
+    findOpenSpotNear(gx, gz, radius = 1.35) {
+      for (let tries = 0; tries < 12; tries++) {
+        const ang = (Math.PI * 2 * tries) / 12 + Math.random() * 0.4;
+        const sx = Math.max(1.5, Math.min(this.cols - 1.5, gx + Math.cos(ang) * radius));
+        const sz = Math.max(1.5, Math.min(this.rows - 1.5, gz + Math.sin(ang) * radius));
+        const t = this.getTile(Math.floor(sx), Math.floor(sz));
+        if (t && t.type === 'empty') return { x: sx, z: sz };
+      }
+      return { x: gx, z: gz };
+    }
+
     updateGeneratorSiege(dt) {
       if (!this.isGeneratorSiege || !this.generators) return;
       const p = this.player;
@@ -7011,8 +7025,8 @@ window.BTW = window.BTW || {};
 
           const reinforcePool = ['tiger_assault', 'speed'];
           for (let i = 0; i < 2; i++) {
-            const ang = (Math.PI * 2 * i) / 2;
-            this.spawnTerritoryUnit(reinforcePool[i], g.x + Math.cos(ang) * 1.4, g.z + Math.sin(ang) * 1.4, 'player');
+            const spot = this.findOpenSpotNear(g.x, g.z, 1.4);
+            this.spawnTerritoryUnit(reinforcePool[i], spot.x, spot.z, 'player');
           }
         }
       }
@@ -7040,14 +7054,12 @@ window.BTW = window.BTW || {};
             const pool = g.wavePool && g.wavePool.length > 0 ? g.wavePool : ['1', '2', '3'];
             const unlockedLen = w === 1 ? 1 : (w === 2 ? Math.min(2, pool.length) : pool.length);
             for (let k = 0; k < count; k++) {
-              const ang = Math.random() * Math.PI * 2;
-              const sx = Math.max(1.5, Math.min(this.cols - 1.5, g.x + Math.cos(ang) * 1.35));
-              const sz = Math.max(1.5, Math.min(this.rows - 1.5, g.z + Math.sin(ang) * 1.35));
+              const spot = this.findOpenSpotNear(g.x, g.z, 1.35);
               let code = pool[Math.floor(Math.random() * unlockedLen)];
               if (bonusHeavyPool.length > 0 && k === count - 1 && Math.random() < 0.35) {
                 code = bonusHeavyPool[Math.floor(Math.random() * bonusHeavyPool.length)];
               }
-              const se = this.spawnEnemy(code, sx, sz, (this.enemyScaleMult || 1.0) * (1 + Math.min(0.35, (w - 1) * 0.04)));
+              const se = this.spawnEnemy(code, spot.x, spot.z, (this.enemyScaleMult || 1.0) * (1 + Math.min(0.35, (w - 1) * 0.04)));
               if (se) {
                 se.isGeneratorWaveEnemy = true;
               }
@@ -7063,7 +7075,8 @@ window.BTW = window.BTW || {};
 
         if (slotsLeft > 0 && this.playerGenerator && this.playerGenerator.hp > 0) {
           const defKey = allyPool[w % 2];
-          this.spawnTerritoryUnit(defKey, this.playerGenerator.x + 1.8, this.playerGenerator.z + (Math.random() - 0.5) * 2.0, 'player');
+          const pSpot = this.findOpenSpotNear(this.playerGenerator.x, this.playerGenerator.z, 1.6);
+          this.spawnTerritoryUnit(defKey, pSpot.x, pSpot.z, 'player');
           slotsLeft -= 1;
         }
         for (const g of this.generators) {
@@ -7072,7 +7085,8 @@ window.BTW = window.BTW || {};
             const perCap = (w % 2 === 0 && slotsLeft >= 2) ? 2 : 1;
             for (let j = 0; j < perCap && slotsLeft > 0; j++) {
               const defKey = allyPool[(w + j) % allyPool.length];
-              this.spawnTerritoryUnit(defKey, g.x + (Math.random() - 0.5) * 1.8, g.z + (Math.random() - 0.5) * 1.8, 'player');
+              const gSpot = this.findOpenSpotNear(g.x, g.z, 1.4);
+              this.spawnTerritoryUnit(defKey, gSpot.x, gSpot.z, 'player');
               slotsLeft -= 1;
             }
           }
@@ -7104,6 +7118,7 @@ window.BTW = window.BTW || {};
 
     updateEnemyAI(e, dt) {
       e.canSeePlayerNow = false;
+      if (this.spawnGraceTimer > 0) return;
       if (e.freezeTimer > 0) return;
       if (e.frostTimer > 0) {
         this.moveTank(e, e.frostLockVx || 0, e.frostLockVz || 0, dt);

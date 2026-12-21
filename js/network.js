@@ -231,6 +231,12 @@ window.BTW = window.BTW || {};
           guest.ready = false;
           // Refresh member list
           const existing = this.partyMembers.find((m) => m.id === guest.id);
+          const maxAllowed = (this.gameMode === 'duel') ? 2 : 10;
+          if (!existing && this.partyMembers.length >= maxAllowed) {
+            try { conn.send({ type: 'party_full', maxPlayers: maxAllowed }); } catch (e) {}
+            setTimeout(() => { try { conn.close(); } catch (e) {} }, 100);
+            return;
+          }
           if (!existing) {
             this.partyMembers.push({
               id: guest.id,
@@ -482,6 +488,13 @@ window.BTW = window.BTW || {};
     handleGuestReceivedData(data) {
       if (!data) return;
 
+      if (data.type === 'party_full') {
+        this.cleanup();
+        if (typeof alert === 'function') {
+          alert(`Lobby is full (${data.maxPlayers || 10}/${data.maxPlayers || 10} players).`);
+        }
+        return;
+      }
       if (data.type === 'party_welcome') {
         this.myId = data.myId;
         this.gameMode = data.mode;
@@ -986,7 +999,7 @@ window.BTW = window.BTW || {};
         mapId: this.selectedMapId || 'arena_classic',
         hostTank: this.getHostTankLabel(),
         playerCount: Math.max(1, (this.partyMembers && this.partyMembers.length) || 1),
-        maxPlayers: (this.gameMode === 'duel') ? 2 : 4,
+        maxPlayers: (this.gameMode === 'duel') ? 2 : 10,
         inMatch: !!this.inMatch
       };
     }

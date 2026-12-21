@@ -106,8 +106,8 @@ const server = http.createServer(async (req, res) => {
         mode: String(body.mode || 'coop').slice(0, 24),
         mapId: String(body.mapId || 'arena_classic').slice(0, 40),
         hostTank: String(body.hostTank || 'Tank').slice(0, 32),
-        playerCount: Math.max(1, Math.min(8, Number(body.playerCount) || 1)),
-        maxPlayers: Math.max(2, Math.min(8, Number(body.maxPlayers) || 4)),
+        playerCount: Math.max(1, Math.min(10, Number(body.playerCount) || 1)),
+        maxPlayers: Math.max(2, Math.min(10, Number(body.maxPlayers) || 10)),
         inMatch: !!body.inMatch,
         createdAt: existing ? existing.createdAt : now,
         updatedAt: now

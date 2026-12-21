@@ -1545,12 +1545,8 @@ window.BTW = window.BTW || {};
       const drawer = document.getElementById('sim-drawer');
       const btnSpeed = document.getElementById('sim-btn-speed');
       const btnDelete = document.getElementById('sim-btn-delete');
-      if (btnDelete) {
-        btnDelete.addEventListener('click', () => {
-          this.setDeleteMode(!this.isDeleteMode);
-          window.BTW.Audio.uiClick();
-        });
-      }
+      this.setDeleteMode(false);
+      if (btnDelete) btnDelete.style.display = 'none';
 
       const btnClear = document.getElementById('sim-btn-clear');
       const btnPlay = document.getElementById('sim-btn-play');
@@ -1590,12 +1586,7 @@ window.BTW = window.BTW || {};
       const drawer = document.getElementById('sim-drawer');
       const btnSpeed = document.getElementById('sim-btn-speed');
       const btnDelete = document.getElementById('sim-btn-delete');
-      if (btnDelete) {
-        btnDelete.addEventListener('click', () => {
-          this.setDeleteMode(!this.isDeleteMode);
-          window.BTW.Audio.uiClick();
-        });
-      }
+      if (btnDelete) btnDelete.style.display = 'inline-block';
 
       const btnClear = document.getElementById('sim-btn-clear');
       const btnPlay = document.getElementById('sim-btn-play');

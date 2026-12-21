@@ -333,10 +333,13 @@ window.BTW = window.BTW || {};
           const srcEquipped = (srcParts.tankEquipped && typeof srcParts.tankEquipped === 'object' && !Array.isArray(srcParts.tankEquipped)) ? srcParts.tankEquipped : {};
           for (const t of tanks) {
             const eq = srcEquipped[t.id] || {};
-            const g = (eq.gun && partsCatalog[eq.gun] && partsCatalog[eq.gun].subsystem === 'gun') ? eq.gun : 'gun_standard';
-            const tr = (eq.turret && partsCatalog[eq.turret] && partsCatalog[eq.turret].subsystem === 'turret') ? eq.turret : 'turret_standard';
-            const e = (eq.engine && partsCatalog[eq.engine] && partsCatalog[eq.engine].subsystem === 'engine') ? eq.engine : 'engine_standard';
-            cleanParts.tankEquipped[t.id] = { gun: g, turret: tr, engine: e };
+            const defP = t.defaultParts || {};
+            const g = (eq.gun && partsCatalog[eq.gun] && partsCatalog[eq.gun].subsystem === 'gun') ? eq.gun : (defP.gun || 'gun_standard');
+            const tr = (eq.turret && partsCatalog[eq.turret] && partsCatalog[eq.turret].subsystem === 'turret') ? eq.turret : (defP.turret || 'turret_standard');
+            const e = (eq.engine && partsCatalog[eq.engine] && partsCatalog[eq.engine].subsystem === 'engine') ? eq.engine : (defP.engine || 'engine_standard');
+            const ar = (eq.armor && partsCatalog[eq.armor] && partsCatalog[eq.armor].subsystem === 'armor') ? eq.armor : (defP.armor || 'armor_standard');
+            const td = (eq.tread && partsCatalog[eq.tread] && partsCatalog[eq.tread].subsystem === 'tread') ? eq.tread : (defP.tread || 'tread_standard');
+            cleanParts.tankEquipped[t.id] = { gun: g, turret: tr, engine: e, armor: ar, tread: td };
           }
 
           const cleanTankStatUpgrades = {};
@@ -1018,8 +1021,9 @@ window.BTW = window.BTW || {};
           modal.style.display = 'flex';
           const sfxBtn = document.getElementById('btn-settings-sfx');
           if (sfxBtn) {
-            sfxBtn.textContent = window.BTW.Audio.muted ? 'SFX: OFF' : 'SFX: ON';
-            sfxBtn.className = window.BTW.Audio.muted ? 'btn btn-red btn-sm' : 'btn btn-blue btn-sm';
+            const mutedNow = window.BTW.Audio && typeof window.BTW.Audio.isMuted === 'function' ? window.BTW.Audio.isMuted() : false;
+            sfxBtn.textContent = mutedNow ? 'SFX: OFF' : 'SFX: ON';
+            sfxBtn.className = mutedNow ? 'btn btn-red btn-sm' : 'btn btn-blue btn-sm';
           }
           this.applyShootingMode();
           this.applySolidColorsMode();
@@ -2478,8 +2482,13 @@ window.BTW = window.BTW || {};
         window.BTW.Audio.uiClick();
         this.closeModals();
         if (this.currentCampaign2Level) {
-        this.startCampaign2Level(this.currentCampaign2Level.id);
-      } else if (this.currentLevel) {
+          const c2List = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
+          const nextC2 = c2List.find((l) => (l.world || 'tactical') === (this.currentCampaign2Level.world || 'tactical') && l.num === this.currentCampaign2Level.num + 1);
+          if (nextC2) {
+            this.startCampaign2Level(nextC2.id);
+            return;
+          }
+        } else if (this.currentLevel) {
           const next = window.BTW.Data.LEVELS.find((l) => l.id === this.currentLevel.id + 1);
           if (next) {
             this.startCampaignLevel(next.id);
@@ -2609,6 +2618,9 @@ window.BTW = window.BTW || {};
       this.previousScreen = this.currentScreen || 'menu';
       this.state = name;
       this.currentScreen = name;
+      if (document.body) {
+        document.body.classList.toggle('in-active-match', name === 'playing' || name === 'simulator');
+      }
       this.clearInputState();
       const menuScreen = document.getElementById('screen-main-menu');
       if (menuScreen) {
@@ -2974,10 +2986,11 @@ window.BTW = window.BTW || {};
         const lvlId = parseInt(String(launchData.mapId || 'camp_1').replace('camp_', ''), 10) || 1;
         const LEVELS = (window.BTW.Data && window.BTW.Data.LEVELS) || [];
         const lvl = LEVELS.find((l) => l.id === lvlId) || LEVELS[0];
-        const worldMeta = (window.BTW.Data && window.BTW.Data.WORLDS)
-          ? window.BTW.Data.WORLDS.find((w) => w.id === lvl.world)
+        const worldMeta = (window.BTW.Data && window.BTW.Data.CAMPAIGN_WORLDS)
+          ? window.BTW.Data.CAMPAIGN_WORLDS.find((w) => w.id === lvl.world)
           : null;
         const biome = (worldMeta && worldMeta.visualBiome) || lvl.world;
+        this.currentCampaign2Level = null;
         this.currentLevel = lvl;
         this.currentCoopMapId = `camp_${lvl.id}`;
         this.sim.enemyScaleMult = lvl.enemyScale || 1.0;
@@ -2989,7 +3002,7 @@ window.BTW = window.BTW || {};
         this.fogExplored = isFog ? new Set() : null;
         this.fogSeenEnemies = isFog ? new Map() : null;
         this.fogMinimapKey = null;
-        this.sim.loadMap(lvl.map, biome, true, false, true, null, launchData);
+        this.sim.loadMap(lvl.map, biome, false, false, true, null, launchData);
         this.camX = this.sim.player.x;
         this.camZ = this.sim.player.z;
         this.showScreen('playing');
@@ -2998,6 +3011,8 @@ window.BTW = window.BTW || {};
         return;
       }
 
+      this.currentCampaign2Level = null;
+      this.currentLevel = null;
       let mapDef = (window.BTW.Data && window.BTW.Data.MP_MAPS && window.BTW.Data.MP_MAPS.find((m) => m.id === launchData.mapId)) || window.BTW.Data.MP_MAPS[0];
       const isTerritory = mode === 'coop_territory' || launchData.mapId === 'territory_war' || (mapDef && mapDef.isTerritory);
       if (isTerritory) {
@@ -5358,7 +5373,7 @@ window.BTW = window.BTW || {};
       if (!this.saveData) return false;
       if (this.saveData.infiniteCoins) return true;
       const stars = this.saveData.levelStars || {};
-      return (stars[210] || 0) > 0 || (this.saveData.unlockedLevel || 1) > 210;
+      return (stars[6] || 0) > 0 || (this.saveData.unlockedLevel || 1) > 6;
     },
 
     renderLevelsUI() {
@@ -5381,7 +5396,8 @@ window.BTW = window.BTW || {};
       }
       if (tab2Btn) {
         tab2Btn.className = this.activeCampaignTab === 2 ? 'btn btn-sm btn-gold' : 'btn btn-sm';
-        tab2Btn.textContent = c2Unlocked ? 'CAMPAIGN II' : '🔒 CAMPAIGN II';
+        tab2Btn.textContent = c2Unlocked ? 'CAMPAIGN II' : '🔒 CAMPAIGN II (Beat M6)';
+        tab2Btn.title = c2Unlocked ? 'Switch to Campaign II' : 'Beat World 1 (Mission 6) to unlock Campaign II';
         tab2Btn.disabled = !c2Unlocked;
         if (!tab2Btn._wired) {
           tab2Btn._wired = true;
@@ -5525,6 +5541,7 @@ window.BTW = window.BTW || {};
       this.sim.fogOfWar = !!lvl.fogOfWar;
       this.fogExplored = lvl.fogOfWar ? new Set() : null;
       this.fogSeenEnemies = lvl.fogOfWar ? new Map() : null;
+      this.fogMinimapKey = null;
       this.sim.loadMap(lvl.map, lvl.biome || 'cyber', false, false, false, lvl);
       this.camX = this.sim.player.x;
       this.camZ = this.sim.player.z;
@@ -5557,6 +5574,7 @@ window.BTW = window.BTW || {};
     },
 
     startSurvival(mapDef, isDraft = false, isFogOfWar = false) {
+      this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.lastSurvivalMapDef = mapDef || null;
       this.lastSurvivalDraft = !!isDraft;
@@ -5659,6 +5677,7 @@ window.BTW = window.BTW || {};
     },
 
     startDuelMatch(isHost) {
+      this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.sim.loadMap(window.BTW.Data.DUEL_MAP, 'city', false, true, false);
       this.camX = this.sim.player.x;
@@ -5669,6 +5688,7 @@ window.BTW = window.BTW || {};
     },
 
     startCoopMatch(isHost) {
+      this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.currentCoopMapId = (this.net && this.net.selectedMapId) || 'fortress';
       if (this.net && !this.net.inParty && isHost !== undefined) {
@@ -5927,9 +5947,8 @@ window.BTW = window.BTW || {};
           if (this.net && this.net.inParty) {
             this.currentCoopMapId = 'territory_war';
             this.net.selectedMapId = 'territory_war';
-            if (this.net.isHost) {
-              this.net.selectedMode = 'coop';
-              this.net.broadcastMyPartyUpdate();
+            if (this.net.isHost && typeof this.net.updatePartySettings === 'function') {
+              this.net.updatePartySettings('coop_territory', 'territory_war');
             }
             this.showScreen('party');
             this.renderPartyLobby();
@@ -5967,6 +5986,7 @@ window.BTW = window.BTW || {};
     },
 
     startTerritoryWar(isCoop = false, setupConfig = null) {
+      this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.currentCoopMapId = 'territory_war';
       const cfg = setupConfig || this.territorySetupConfig || this.getDefaultTerritorySetup();
@@ -6167,7 +6187,7 @@ window.BTW = window.BTW || {};
           });
           return;
         }
-        return;
+        if (this.sim.isSurvival) return;
       }
 
       const genLost = !!(this.sim.isGeneratorSiege && this.sim.playerGenerator && this.sim.playerGenerator.hp <= 0);
@@ -6457,7 +6477,10 @@ window.BTW = window.BTW || {};
         if (lbBtn) lbBtn.style.display = 'none';
         if (hangarBtn) hangarBtn.textContent = 'RETURN TO SQUAD';
       } else {
-        const hasNext = victory && this.currentLevel && this.currentLevel.id < window.BTW.Data.LEVELS.length;
+        const c2List = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
+        const hasNextC2 = !!(this.currentCampaign2Level && c2List.some((l) => (l.world || 'tactical') === (this.currentCampaign2Level.world || 'tactical') && l.num === this.currentCampaign2Level.num + 1));
+        const hasNextC1 = !!(this.currentLevel && this.currentLevel.id < window.BTW.Data.LEVELS.length);
+        const hasNext = victory && (hasNextC2 || hasNextC1);
         nextBtn.style.display = hasNext ? 'inline-flex' : 'none';
         if (retryBtn) retryBtn.style.display = 'inline-flex';
         if (lbBtn) {
@@ -7027,21 +7050,22 @@ window.BTW = window.BTW || {};
       if (!this.sim.fogOfWar || !this.sim.player || this.sim.player.dead) return true;
       const p = this.sim.player;
       if (this.isPointInFogVision(p.x, p.z, p.turretAngle, e.x, e.z, false)) return true;
-      if (this.sim.allies && this.sim.allies.length > 0) {
+      const shareTeammateVision = !(this.sim.isSurvival && this.sim.isCoop);
+      if (shareTeammateVision && this.sim.allies && this.sim.allies.length > 0) {
         for (const a of this.sim.allies) {
           if (a && !a.dead && this.isPointInFogVision(a.x, a.z, a.turretAngle, e.x, e.z, false)) {
             return true;
           }
         }
       }
-      if (this.sim.remotePlayers && this.sim.remotePlayers.size > 0) {
+      if (shareTeammateVision && this.sim.remotePlayers && this.sim.remotePlayers.size > 0) {
         for (const rp of this.sim.remotePlayers.values()) {
           if (rp && !rp.dead && !rp.downed && rp.isTeammate && this.isPointInFogVision(rp.x, rp.z, rp.turretAngle, e.x, e.z, false)) {
             return true;
           }
         }
       }
-      if (this.sim.teammate && !this.sim.teammate.dead && this.isPointInFogVision(this.sim.teammate.x, this.sim.teammate.z, this.sim.teammate.turretAngle, e.x, e.z, false)) {
+      if (shareTeammateVision && this.sim.teammate && !this.sim.teammate.dead && this.isPointInFogVision(this.sim.teammate.x, this.sim.teammate.z, this.sim.teammate.turretAngle, e.x, e.z, false)) {
         return true;
       }
       return false;
@@ -7448,6 +7472,21 @@ window.BTW = window.BTW || {};
       const smooth = Math.min(1, dt * 7.5);
       this.camX += (targetX - this.camX) * smooth;
       this.camZ += (targetZ - this.camZ) * smooth;
+      if (this.sim && this.sim.cols && this.sim.rows) {
+        const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        const padX = Math.min(this.sim.cols * 0.45, 5.2 * Math.min(2.0, aspect));
+        const padZ = Math.min(this.sim.rows * 0.45, 5.0);
+        if (this.sim.cols > padX * 2) {
+          this.camX = Math.max(padX, Math.min(this.sim.cols - padX, this.camX));
+        } else {
+          this.camX = this.sim.cols * 0.5;
+        }
+        if (this.sim.rows > padZ * 2) {
+          this.camZ = Math.max(padZ, Math.min(this.sim.rows - padZ, this.camZ));
+        } else {
+          this.camZ = this.sim.rows * 0.5;
+        }
+      }
     },
 
     renderBattlefield3D(timeSec) {
@@ -7515,15 +7554,16 @@ window.BTW = window.BTW || {};
           this._lastFogExploreMs = nowMs;
           this._fogActiveSet.clear();
           const viewersUpd = [sim.player];
-          if (sim.allies) {
+          const shareTeammateVision = !(sim.isSurvival && sim.isCoop);
+          if (shareTeammateVision && sim.allies) {
             for (const a of sim.allies) if (a && !a.dead) viewersUpd.push(a);
           }
-          if (sim.remotePlayers) {
+          if (shareTeammateVision && sim.remotePlayers) {
             for (const rp of sim.remotePlayers.values()) {
               if (rp && !rp.dead && !rp.downed && rp.isTeammate) viewersUpd.push(rp);
             }
           }
-          if (sim.teammate && !sim.teammate.dead) viewersUpd.push(sim.teammate);
+          if (shareTeammateVision && sim.teammate && !sim.teammate.dead) viewersUpd.push(sim.teammate);
 
           const halfConeUpd = Math.PI / 5.2;
           const coneRangeUpd = 13.5;
@@ -8121,15 +8161,16 @@ window.BTW = window.BTW || {};
       const fp = sim.player;
       if (sim.fogOfWar && fp && !fp.dead && this.fogExplored) {
         const viewersUpd = [fp];
-        if (sim.allies) {
+        const shareTeammateVision = !(sim.isSurvival && sim.isCoop);
+        if (shareTeammateVision && sim.allies) {
           for (const a of sim.allies) if (a && !a.dead) viewersUpd.push(a);
         }
-        if (sim.remotePlayers) {
+        if (shareTeammateVision && sim.remotePlayers) {
           for (const rp of sim.remotePlayers.values()) {
             if (rp && !rp.dead && !rp.downed && rp.isTeammate) viewersUpd.push(rp);
           }
         }
-        if (sim.teammate && !sim.teammate.dead) viewersUpd.push(sim.teammate);
+        if (shareTeammateVision && sim.teammate && !sim.teammate.dead) viewersUpd.push(sim.teammate);
 
         const nowMs = performance.now();
         if (!this._lastFogExploreMs || (nowMs - this._lastFogExploreMs) >= 100) {
@@ -8229,15 +8270,16 @@ window.BTW = window.BTW || {};
       fctx.globalCompositeOperation = 'destination-out';
 
       const viewers = [fp];
-      if (sim.allies) {
+      const shareTeammateVision = !(sim.isSurvival && sim.isCoop);
+      if (shareTeammateVision && sim.allies) {
         for (const a of sim.allies) if (a && !a.dead) viewers.push(a);
       }
-      if (sim.remotePlayers) {
+      if (shareTeammateVision && sim.remotePlayers) {
         for (const rp of sim.remotePlayers.values()) {
           if (rp && !rp.dead && !rp.downed && rp.isTeammate) viewers.push(rp);
         }
       }
-      if (sim.teammate && !sim.teammate.dead) viewers.push(sim.teammate);
+      if (shareTeammateVision && sim.teammate && !sim.teammate.dead) viewers.push(sim.teammate);
 
       const halfCone = Math.PI / 5.2;
       const coneRange = 13.5;
