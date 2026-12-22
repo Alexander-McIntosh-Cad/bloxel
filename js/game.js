@@ -600,16 +600,18 @@ window.BTW = window.BTW || {};
         const engineNode = isAiTank ? null : ((tt && tt.NODE_MAP[parts.engine]) || catalog[parts.engine]);
         const treadNode = isAiTank ? null : ((tt && tt.NODE_MAP[parts.tread]) || catalog[parts.tread]);
 
-        let damage, bulletSpeedMult, fireRate, speed, hp, critChance, critDamage, damageReduction, reflectionChance;
+        let damage, shotSpeedRaw, bulletSpeedMult, fireRate, speedRaw, speed, hp, critChance, critDamage, damageReduction, reflectionChance;
         if (isAiTank) {
           const useKills = this.getAiTankUseKills(def.id);
           const cappedKills = Math.min(100, useKills);
           const combatKillMult = 1 + cappedKills * 0.01;
           const speedKillMult = 1 + cappedKills * 0.005;
           damage = +((def.baseDamage || 25) * ts.damageMult * combatKillMult).toFixed(2);
-          bulletSpeedMult = +Math.min(4.5, Math.max(0.4, ts.shotSpeedMult || 1.0)).toFixed(2);
+          shotSpeedRaw = +(ts.shotSpeedMult || 1.0).toFixed(2);
+          bulletSpeedMult = +Math.min(4.5, Math.max(0.4, shotSpeedRaw)).toFixed(2);
           fireRate = +((def.baseFireRate || 1.5) * ts.fireRateMult * combatKillMult).toFixed(2);
           speed = +Math.max(1.2, (def.baseSpeed || 3.2) * ts.speedMult * speedKillMult).toFixed(2);
+          speedRaw = +(speed / 0.038).toFixed(2);
           hp = Math.round((def.baseHp || 120) * (ts.health ? (ts.health / (baseTs.health || ts.health || 100)) : 1) * combatKillMult);
           critChance = +Math.min(1.0, 0.02 * ts.critChanceMult).toFixed(4);
           critDamage = +((1.25) * ts.critDamageMult).toFixed(2);
@@ -623,12 +625,12 @@ window.BTW = window.BTW || {};
           const treadS = (treadNode && (treadNode.stats || treadNode.sheetStats)) || { speed: 0 };
 
           damage = +(((gunS.damage || 0) + (turretS.damage || 0)) * ts.damageMult).toFixed(2);
-          const shotSpeedRaw = +((gunS.shotSpeed || 1) * ts.shotSpeedMult).toFixed(2);
+          shotSpeedRaw = +((gunS.shotSpeed || 1) * ts.shotSpeedMult).toFixed(2);
           bulletSpeedMult = +Math.min(4.5, Math.max(0.4, shotSpeedRaw)).toFixed(2);
           fireRate = +((gunS.fireRate || 1.5) * ts.fireRateMult).toFixed(2);
           const basePlusTread = 100 + (treadS.speed || 0) + (engineS.speed || 0);
           const pctSum = (turretS.speedPct != null ? turretS.speedPct : (turretS.speed || 0)) + (armorS.speedPct != null ? armorS.speedPct : (armorS.speed || 0));
-          const speedRaw = +(basePlusTread * (1 + pctSum / 100) * ts.speedMult).toFixed(2);
+          speedRaw = +(basePlusTread * (1 + pctSum / 100) * ts.speedMult).toFixed(2);
           speed = +Math.max(1.2, speedRaw * 0.038).toFixed(2);
           hp = Math.round((ts.health || 100) + (armorS.health || 0) + (engineS.health || 0));
           critChance = +Math.min(1.0, (turretS.critChance || 0) * ts.critChanceMult).toFixed(4);
