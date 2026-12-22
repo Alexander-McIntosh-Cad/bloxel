@@ -51,7 +51,7 @@ window.BTW = window.BTW || {};
     "Lightning": "After a target is hit, any targets up to 2 blocks away are affected with the lightning which deals 50% damage, from here it branches off again doing 25%. One lightning from a shot can not hit the same tank twice, this way it doesn't loop.",
     "Frost": "When shot, enemy skids and can not change direction or speed for 1 second. min .5 seconds between each frost effect, cannot stack.",
     "Shockwave": "Pushes opponents max 4 blocks away 1 block away from bullet landing spot.",
-    "Shockwave II": "slows enemies who were shcockwaved by 75% for .5 seconds.",
+    "Shockwave II": "Slows enemies who were shockwaved by 75% for 0.5 seconds.",
     "Tracking": "attempts to hit nearest target to where player was shooting. Bullet can turn a total of 2 degrees for every block in air.",
     "Heat": "Enemies that are ever within one block left or right of a bullets flight path get burn effect, half damage.",
     "Explosion": "Shots explode on target dealing dmg in an AoE of 3 blocks, gradient from 50% in the direct center to 1% on the outside.",

@@ -7472,21 +7472,6 @@ window.BTW = window.BTW || {};
       const smooth = Math.min(1, dt * 7.5);
       this.camX += (targetX - this.camX) * smooth;
       this.camZ += (targetZ - this.camZ) * smooth;
-      if (this.sim && this.sim.cols && this.sim.rows) {
-        const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-        const padX = Math.min(this.sim.cols * 0.45, 5.2 * Math.min(2.0, aspect));
-        const padZ = Math.min(this.sim.rows * 0.45, 5.0);
-        if (this.sim.cols > padX * 2) {
-          this.camX = Math.max(padX, Math.min(this.sim.cols - padX, this.camX));
-        } else {
-          this.camX = this.sim.cols * 0.5;
-        }
-        if (this.sim.rows > padZ * 2) {
-          this.camZ = Math.max(padZ, Math.min(this.sim.rows - padZ, this.camZ));
-        } else {
-          this.camZ = this.sim.rows * 0.5;
-        }
-      }
     },
 
     renderBattlefield3D(timeSec) {
@@ -8325,6 +8310,37 @@ window.BTW = window.BTW || {};
       this.renderSmoothFog2D(ctx, this.fxCanvas.width, this.fxCanvas.height);
       const R = window.BTW.Renderer3D;
       const sim = this.sim;
+
+      // Expanding Shockwave Rings
+      if (sim.shockwaveRings && sim.shockwaveRings.length > 0) {
+        for (const r of sim.shockwaveRings) {
+          const alpha = Math.max(0, Math.min(1, r.life / Math.max(0.001, r.maxLife)));
+          const segs = 24;
+          ctx.save();
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i <= segs; i++) {
+            const ang = (i / segs) * Math.PI * 2;
+            const pt = R.worldToScreen(r.x + Math.cos(ang) * r.radius, 0.25, r.z + Math.sin(ang) * r.radius);
+            if (!pt) continue;
+            if (!started) {
+              ctx.moveTo(pt.x, pt.y);
+              started = true;
+            } else {
+              ctx.lineTo(pt.x, pt.y);
+            }
+          }
+          if (started) {
+            ctx.closePath();
+            ctx.strokeStyle = r.isII ? `rgba(103, 232, 249, ${(0.95 * alpha).toFixed(2)})` : `rgba(56, 189, 248, ${(0.90 * alpha).toFixed(2)})`;
+            ctx.lineWidth = r.isII ? 4.5 : 3.5;
+            ctx.stroke();
+            ctx.fillStyle = r.isII ? `rgba(103, 232, 249, ${(0.18 * alpha).toFixed(2)})` : `rgba(56, 189, 248, ${(0.14 * alpha).toFixed(2)})`;
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
 
       // Laser Sentinel Warning Sightlines
       const fogNowSec = performance.now() * 0.001;

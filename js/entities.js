@@ -50,6 +50,7 @@ window.BTW = window.BTW || {};
       this.mines = [];
       this.fireZones = [];
       this.potionZones = [];
+      this.shockwaveRings = [];
       this.sensorGhosts = [];
       this.coverSpots = [];
       this.fogExploreGroups = new Map();
@@ -202,6 +203,7 @@ window.BTW = window.BTW || {};
       this.mines = [];
       this.fireZones = [];
       this.potionZones = [];
+      this.shockwaveRings = [];
       this.sensorGhosts = [];
       this.coverSpots = [];
       this.fogExploreGroups = new Map();
@@ -6117,6 +6119,7 @@ window.BTW = window.BTW || {};
         if (p.netStuckTimer > 0) p.netStuckTimer = Math.max(0, p.netStuckTimer - dt);
         if (p.netSlowTimer > 0) p.netSlowTimer = Math.max(0, p.netSlowTimer - dt);
         if (p.invisibleTimer > 0) p.invisibleTimer = Math.max(0, p.invisibleTimer - dt);
+        this.applyTankKnockback(p, dt);
         if (p.hasRegenCore && p.hp > 0 && p.hp < p.maxHp) {
           p.regenOutOfCombatTimer = (p.regenOutOfCombatTimer || 0) + dt;
           if (p.regenOutOfCombatTimer >= 3.5) {
@@ -6495,6 +6498,7 @@ window.BTW = window.BTW || {};
             e.hp = Math.min(e.maxHp, e.hp + Math.min(18, e.maxHp * 0.025) * dt);
           }
         }
+        this.applyTankKnockback(e, dt);
         // High Beams: blind enemy tanks directly in front of player/ally hull
         const hbSources = [p, ...(this.allies || [])].filter((t) => t && !t.dead && t.effects && t.effects.has('High Beams'));
         for (const src of hbSources) {
@@ -6523,6 +6527,7 @@ window.BTW = window.BTW || {};
           if (ally.shieldTimer > 0) ally.shieldTimer = Math.max(0, ally.shieldTimer - dt);
           if (ally.flash > 0) ally.flash = Math.max(0, ally.flash - dt);
           if (ally.recoil > 0) ally.recoil = Math.max(0, ally.recoil - dt * 4.5);
+          this.applyTankKnockback(ally, dt);
           if (this.isCoop && this.game.net && !this.game.net.isHost) {
             if (ally.targetX !== undefined) {
               const dist = Math.hypot(ally.targetX - ally.x, ally.targetZ - ally.z);
@@ -6975,6 +6980,18 @@ window.BTW = window.BTW || {};
         }
       }
       return Array.from(visited);
+    }
+
+    applyTankKnockback(t, dt) {
+      if (!t || t.dead || t.isStationary || !(t.knockbackTimer > 0)) return;
+      this.moveTank(t, t.knockbackVx || 0, t.knockbackVz || 0, dt);
+      const damp = Math.max(0, 1 - 6.5 * dt);
+      t.knockbackVx = (t.knockbackVx || 0) * damp;
+      t.knockbackVz = (t.knockbackVz || 0) * damp;
+      t.knockbackTimer = Math.max(0, t.knockbackTimer - dt);
+      if (!this.isSimulator && Math.random() < 0.7) {
+        this.addParticles(t.x, 0.25, t.z, 1, '#7dd3fc', 1.6, 0.12, 3, 0.85);
+      }
     }
 
     findOpenSpotNear(gx, gz, radius = 1.35) {
@@ -8549,6 +8566,17 @@ window.BTW = window.BTW || {};
                 : alliesListSW);
             const lx = (b.kind === 'artillery_shell' || b.kind === 'calliope_rocket') && b.destX !== undefined ? b.destX : b.x;
             const lz = (b.kind === 'artillery_shell' || b.kind === 'calliope_rocket') && b.destZ !== undefined ? b.destZ : b.z;
+            if (!this.shockwaveRings) this.shockwaveRings = [];
+            this.shockwaveRings.push({
+              x: lx,
+              z: lz,
+              radius: 0.35,
+              maxRadius: 4.0,
+              life: 0.30,
+              maxLife: 0.30,
+              color: b.hasShockwaveII ? '#67e8f9' : '#38bdf8',
+              isII: !!b.hasShockwaveII
+            });
             for (const swT of swTargets) {
               if (!swT || swT.dead || swT.downed || swT.isStationary) continue;
               const dx = swT.x - lx;
@@ -8557,16 +8585,18 @@ window.BTW = window.BTW || {};
               if (d <= 4.0) {
                 const nx = d > 1e-4 ? dx / d : Math.cos(b.angle || 0);
                 const nz = d > 1e-4 ? dz / d : Math.sin(b.angle || 0);
-                for (let step = 0; step < 4; step++) {
-                  this.moveTank(swT, nx * 5.0, nz * 5.0, 0.05);
-                }
+                const falloff = Math.max(0.45, 1.0 - (d / 4.2) * 0.55);
+                const kbSpeed = (b.hasShockwaveII ? 12.5 : 10.5) * falloff;
+                swT.knockbackVx = nx * kbSpeed;
+                swT.knockbackVz = nz * kbSpeed;
+                swT.knockbackTimer = 0.16;
                 if (b.hasShockwaveII) {
                   swT.shockwaveSlowTimer = 0.5;
                 }
               }
             }
             if (!this.isSimulator) {
-              this.addParticles(lx, 0.45, lz, 12, '#38bdf8', 5.0, 0.14, 10, 0.9);
+              this.addParticles(lx, 0.45, lz, 18, b.hasShockwaveII ? '#67e8f9' : '#38bdf8', 7.5, 0.18, 12, 0.95);
             }
           }
           if (b.hasBurnII && !b.isPhaseSplit) {
@@ -8583,6 +8613,14 @@ window.BTW = window.BTW || {};
       }
 
       this.bullets = this.bullets.filter((b) => b.life > 0);
+      if (this.shockwaveRings && this.shockwaveRings.length > 0) {
+        for (const r of this.shockwaveRings) {
+          r.life -= dt;
+          const prog = Math.max(0, Math.min(1, 1 - r.life / Math.max(0.001, r.maxLife)));
+          r.radius = 0.35 + (r.maxRadius - 0.35) * (1 - Math.pow(1 - prog, 2));
+        }
+        this.shockwaveRings = this.shockwaveRings.filter((r) => r.life > 0);
+      }
     }
 
     updateMines(dt) {
