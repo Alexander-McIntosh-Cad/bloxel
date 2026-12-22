@@ -25,7 +25,8 @@ window.BTW = window.BTW || {};
       this.activeSim = null;
       this.simSpeed = 1.0;
       this.simTime = 0;
-      this.simMode = 'standard'; // 'standard' | 'tactical'
+      this.simMode = 'standard'; // 'standard' | 'tactical' | 'squad'
+      this.defenderStance = 'hold'; // 'hold' | 'patrol' (for defending team in Squad mode)
       this.isDeleteMode = false;
       
       // Camera
@@ -436,7 +437,7 @@ window.BTW = window.BTW || {};
           </div>
 
           <div class="sim-top-actions">
-            <button id="sim-btn-mode" class="btn btn-sm sim-compact-btn ${this.simMode === 'tactical' ? 'btn-blue' : 'btn-dark'}" title="Toggle Simulator Mode: Standard vs Tactical Elite">${this.simMode === 'tactical' ? '⚡ ELITE' : '⚙️ STD'}</button>
+            <button id="sim-btn-mode" class="btn btn-sm sim-compact-btn ${this.simMode === 'squad' ? 'btn-green' : (this.simMode === 'tactical' ? 'btn-blue' : 'btn-dark')}" title="Toggle Simulator Mode: Standard vs Tactical Elite vs Squad CQB">${this.simMode === 'squad' ? '🎯 SQUAD' : (this.simMode === 'tactical' ? '⚡ ELITE' : '⚙️ STD')}</button>
             <button id="sim-btn-map" class="btn btn-dark btn-sm sim-icon-btn" title="Select Arena Map">🗺️</button>
             <button id="sim-btn-saves" class="btn btn-dark btn-sm sim-icon-btn" title="Save / Load Battle Setups (10 Slots)">💾</button>
             <button id="sim-btn-delete" class="btn btn-dark btn-sm sim-icon-btn" title="Selective Delete Mode (Click or Drag to Remove)">🧹</button>
@@ -602,6 +603,11 @@ window.BTW = window.BTW || {};
                 <button id="tab-cat-enemy" class="cat-btn">ENEMIES</button>
                 <button id="tab-cat-obstacle" class="cat-btn">🧱 OBSTACLES</button>
               </div>
+
+              <div class="category-toggle-group" id="sim-stance-toggle-group" title="Defender Behavior (Blue Team in Squad Mode)">
+                <button id="tab-stance-hold" class="cat-btn ${this.defenderStance === 'hold' ? 'active-cat' : ''}">🛡️ HOLD</button>
+                <button id="tab-stance-patrol" class="cat-btn ${this.defenderStance === 'patrol' ? 'active-cat' : ''}">🚶 PATROL</button>
+              </div>
             </div>
           </div>
 
@@ -741,12 +747,22 @@ window.BTW = window.BTW || {};
 
     updateModeButtonUI() {
       const btnMode = document.getElementById('sim-btn-mode');
-      const isTactical = this.simMode === 'tactical';
       if (btnMode) {
-        btnMode.textContent = isTactical ? '⚡ ELITE' : '⚙️ STD';
+        const isTactical = this.simMode === 'tactical';
+        const isSquad = this.simMode === 'squad';
+        btnMode.textContent = isSquad ? '🎯 SQUAD' : (isTactical ? '⚡ ELITE' : '⚙️ STD');
+        btnMode.classList.toggle('btn-green', isSquad);
         btnMode.classList.toggle('btn-blue', isTactical);
-        btnMode.classList.toggle('btn-dark', !isTactical);
+        btnMode.classList.toggle('btn-dark', !isTactical && !isSquad);
       }
+      this.updateStanceSwitchUI();
+    }
+
+    updateStanceSwitchUI() {
+      const btnHold = document.getElementById('tab-stance-hold');
+      const btnPatrol = document.getElementById('tab-stance-patrol');
+      if (btnHold) btnHold.classList.toggle('active-cat', this.defenderStance === 'hold');
+      if (btnPatrol) btnPatrol.classList.toggle('active-cat', this.defenderStance === 'patrol');
     }
 
     openTankCustomizeModal(u) {
@@ -936,6 +952,24 @@ window.BTW = window.BTW || {};
         });
       }
 
+      // Defender Stance switch (Hold Position vs Patrol)
+      const btnStanceHold = document.getElementById('tab-stance-hold');
+      const btnStancePatrol = document.getElementById('tab-stance-patrol');
+      if (btnStanceHold) {
+        btnStanceHold.addEventListener('click', () => {
+          this.defenderStance = 'hold';
+          this.updateStanceSwitchUI();
+          window.BTW.Audio.uiClick();
+        });
+      }
+      if (btnStancePatrol) {
+        btnStancePatrol.addEventListener('click', () => {
+          this.defenderStance = 'patrol';
+          this.updateStanceSwitchUI();
+          window.BTW.Audio.uiClick();
+        });
+      }
+
       // Category toggles
       const tabPlayer = document.getElementById('tab-cat-player');
       const tabEnemy = document.getElementById('tab-cat-enemy');
@@ -998,11 +1032,13 @@ window.BTW = window.BTW || {};
         });
       }
 
-      // Mode toggle (Standard vs Tactical Elite)
+      // Mode toggle (Standard -> Tactical Elite -> Squad CQB)
       const btnMode = document.getElementById('sim-btn-mode');
       if (btnMode) {
         btnMode.addEventListener('click', () => {
-          this.simMode = this.simMode === 'tactical' ? 'standard' : 'tactical';
+          const order = ['standard', 'tactical', 'squad'];
+          const idx = order.indexOf(this.simMode);
+          this.simMode = order[(idx + 1) % order.length];
           this.updateModeButtonUI();
           window.BTW.Audio.uiClick();
           if (this.state === 'simulating' || this.state === 'paused') {
@@ -1449,6 +1485,7 @@ window.BTW = window.BTW || {};
         category: this.selectedCategory,
         team: this.selectedTeam,
         variantId: this.selectedVariantId || null,
+        stance: this.selectedTeam === 'blue' ? (this.defenderStance || 'hold') : 'squad',
         x: gx,
         z: gz,
         bodyAngle: facing,
@@ -1478,7 +1515,7 @@ window.BTW = window.BTW || {};
       });
     }
 
-    placeUnit(x, z, team = 'red', category = 'player', key = 'rookie', variantId = null) {
+    placeUnit(x, z, team = 'red', category = 'player', key = 'rookie', variantId = null, stance = null) {
       const uDef = this.getEffectiveUnitDef(category, key, variantId);
       const facing = team === 'red' ? 0 : Math.PI;
       const existingIdx = this.placedUnits.findIndex((u) => Math.hypot(u.x - x, u.z - z) < 0.7);
@@ -1491,6 +1528,7 @@ window.BTW = window.BTW || {};
         category,
         team,
         variantId: variantId || null,
+        stance: stance || (team === 'blue' ? (this.defenderStance || 'hold') : 'squad'),
         x,
         z,
         bodyAngle: facing,
@@ -1759,7 +1797,11 @@ window.BTW = window.BTW || {};
           lastHitAngle: null,
           scanDir: Math.random() < 0.5 ? 1 : -1,
           ammoShotsLeft: 10,
-          ammoReloadTimer: 0
+          ammoReloadTimer: 0,
+          stance: pUnit.stance || (pUnit.team === 'blue' ? (this.defenderStance || 'hold') : 'squad'),
+          homeX: pUnit.x,
+          homeZ: pUnit.z,
+          homeAngle: pUnit.bodyAngle
         };
 
         if (tank.weaponType === 'bulldozer_blade') {
@@ -1772,6 +1814,7 @@ window.BTW = window.BTW || {};
       sim.tanks = this.simTanks;
       sim.enemies = this.simTanks;
       sim.simTanks = this.simTanks;
+      this.squadRegistry = new Map();
       this.activeSim = sim;
     }
 
@@ -2015,6 +2058,10 @@ window.BTW = window.BTW || {};
     }
 
     updateCombatAI(dt) {
+      if (this.simMode === 'squad') {
+        this.updateSquadTacticsAI(dt);
+        return;
+      }
       if (this.simMode === 'tactical') {
         this.updateTacticalEliteAI(dt);
         return;
@@ -3700,6 +3747,635 @@ window.BTW = window.BTW || {};
       });
     }
 
+    // ==================== SQUAD CQB TACTICS & CONE VISION AI ====================
+    getTurnRatesForTank(tank) {
+      const spd = tank.baseSpeed || tank.speed || 3.8;
+      const spdRatio = Math.max(0.65, Math.min(1.4, spd / 3.8));
+      const isHeavy = tank.role === 'heavy' || tank.maxHp >= 180;
+      const bodyRate = (tank.fixedHull || tank.fixedHullPrimary)
+        ? 3.7 * spdRatio
+        : (isHeavy ? 2.5 : 3.2) * spdRatio;
+      const turretRate = (isHeavy ? 3.8 : 4.9) * (0.85 + 0.15 * spdRatio);
+      return { bodyRate, turretRate };
+    }
+
+    updateSquadVisionCone(sim, tank, allOpponents) {
+      if (!tank.knownEnemies) tank.knownEnemies = new Map();
+      const now = this.simTime || 0;
+      const aliveIds = new Set();
+      const isSniper = tank.weaponType === 'sniper_rifle';
+      const isScout = tank.role === 'scout' || tank.role === 'flanker';
+      const fovDeg = isScout ? 115 : (isSniper ? 75 : 95);
+      const halfFov = (fovDeg * Math.PI) / 360;
+      const maxSightRange = isSniper ? 22.0 : (isScout ? 17.0 : 15.0);
+      const closeSenseRange = 2.2;
+      const fTeam = (tank.team === 'red' || tank.team === 'player') ? 'player' : 'enemy';
+
+      for (let i = 0; i < allOpponents.length; i++) {
+        const opp = allOpponents[i];
+        if (!opp || opp.dead) continue;
+        aliveIds.add(opp.id);
+        const dist = Math.hypot(opp.x - tank.x, opp.z - tank.z);
+        const inRange = dist <= maxSightRange;
+        const inCone = dist <= closeSenseRange || this.isInTurretFOV(tank, opp.x, opp.z, halfFov);
+        const hasLos = inRange && inCone && sim.hasLineOfSight(tank.x, tank.z, opp.x, opp.z, false, fTeam);
+
+        if (hasLos) {
+          tank.knownEnemies.set(opp.id, {
+            id: opp.id,
+            x: opp.x,
+            z: opp.z,
+            vx: opp.vx || 0,
+            vz: opp.vz || 0,
+            hp: opp.hp,
+            maxHp: opp.maxHp,
+            role: opp.role,
+            isBoss: opp.isBoss,
+            maxFiringRange: opp.maxFiringRange,
+            turretAngle: opp.turretAngle,
+            bodyAngle: opp.bodyAngle,
+            fixedHull: opp.fixedHull,
+            fixedHullPrimary: opp.fixedHullPrimary,
+            lastSeenTime: now,
+            visibleNow: true
+          });
+        } else if (tank.knownEnemies.has(opp.id)) {
+          const mem = tank.knownEnemies.get(opp.id);
+          if (now - mem.lastSeenTime <= 4.0) {
+            mem.visibleNow = false;
+            mem.vx = 0;
+            mem.vz = 0;
+          } else {
+            tank.knownEnemies.delete(opp.id);
+          }
+        }
+      }
+
+      for (const id of tank.knownEnemies.keys()) {
+        if (!aliveIds.has(id)) tank.knownEnemies.delete(id);
+      }
+      return Array.from(tank.knownEnemies.values());
+    }
+
+    buildSquadGroups(aliveReds) {
+      if (!this.squadRegistry) this.squadRegistry = new Map();
+      // Assign initial squads of 3-5 by proximity if unassigned or if squad wiped out
+      const unassigned = aliveReds.filter((t) => !t.squadId || !aliveReds.some((o) => o.id !== t.id && o.squadId === t.squadId && !o.dead));
+      if (unassigned.length > 0) {
+        // Re-cluster unassigned into existing small squads (<4) if nearby, else create new squads of ~4
+        const existingSquads = new Map();
+        aliveReds.forEach((t) => {
+          if (t.squadId && !unassigned.includes(t)) {
+            if (!existingSquads.has(t.squadId)) existingSquads.set(t.squadId, []);
+            existingSquads.get(t.squadId).push(t);
+          }
+        });
+
+        const remaining = [];
+        unassigned.forEach((t) => {
+          let joined = false;
+          for (const [sid, members] of existingSquads.entries()) {
+            if (members.length < 4 && members.some((m) => Math.hypot(m.x - t.x, m.z - t.z) < 12)) {
+              t.squadId = sid;
+              members.push(t);
+              joined = true;
+              break;
+            }
+          }
+          if (!joined) remaining.push(t);
+        });
+
+        const used = new Set();
+        for (let i = 0; i < remaining.length; i++) {
+          const seed = remaining[i];
+          if (used.has(seed.id)) continue;
+          const sid = `sq_${seed.id}`;
+          const group = [seed];
+          used.add(seed.id);
+          const candidates = remaining
+            .filter((o) => !used.has(o.id))
+            .sort((a, b) => Math.hypot(a.x - seed.x, a.z - seed.z) - Math.hypot(b.x - seed.x, b.z - seed.z));
+          for (let k = 0; k < candidates.length && group.length < 4; k++) {
+            group.push(candidates[k]);
+            used.add(candidates[k].id);
+          }
+          group.forEach((m) => { m.squadId = sid; });
+        }
+      }
+
+      const squads = new Map();
+      aliveReds.forEach((t) => {
+        const sid = t.squadId || `sq_${t.id}`;
+        t.squadId = sid;
+        if (!squads.has(sid)) squads.set(sid, []);
+        squads.get(sid).push(t);
+      });
+
+      // Assign sub-roles & shared squad intel per squad
+      const squadStates = new Map();
+      const now = this.simTime || 0;
+      squads.forEach((members, sid) => {
+        members.sort((a, b) => a.id - b.id);
+        let state = this.squadRegistry.get(sid);
+        if (!state) {
+          state = {
+            id: sid,
+            phase: 'advance', // 'advance' | 'stack' | 'breach' | 'engage'
+            phaseTimer: 0,
+            breachTarget: null,
+            lastContact: null,
+            priorityTargetId: null
+          };
+          this.squadRegistry.set(sid, state);
+        }
+
+        // Compute squad centroid & spread
+        let cx = 0, cz = 0;
+        members.forEach((m) => { cx += m.x; cz += m.z; });
+        cx /= members.length;
+        cz /= members.length;
+        state.cx = cx;
+        state.cz = cz;
+        state.members = members;
+
+        // Assign tactical sub-roles: overwatch, breacher, flanker, support
+        let overwatchCount = 0;
+        let flankerCount = 0;
+        members.forEach((m, idx) => {
+          const isLong = m.weaponType === 'sniper_rifle' || m.role === 'artillery';
+          const isFast = m.role === 'scout' || m.role === 'flanker' || (m.baseSpeed || 3.8) >= 4.4;
+          if (isLong || (members.length >= 3 && overwatchCount === 0 && idx === members.length - 1)) {
+            m.squadRole = 'overwatch';
+            overwatchCount++;
+          } else if (members.length >= 3 && isFast && flankerCount === 0) {
+            m.squadRole = 'flanker';
+            flankerCount++;
+          } else if (idx === 0 || m.role === 'heavy' || idx % 2 === 0) {
+            m.squadRole = 'breacher';
+          } else {
+            m.squadRole = 'support';
+          }
+        });
+
+        // Expire stale contact
+        if (state.lastContact && (now - state.lastContact.time > 6.0)) {
+          state.lastContact = null;
+          state.priorityTargetId = null;
+        }
+        squadStates.set(sid, state);
+      });
+
+      return squadStates;
+    }
+
+    findDoorwayOrCornerAngle(sim, x, z, fallbackAng = 0) {
+      let bestAng = fallbackAng;
+      let bestDist = 0;
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const dx = Math.cos(ang);
+        const dz = Math.sin(ang);
+        let clear = 0;
+        for (let step = 1.0; step <= 11.0; step += 1.0) {
+          const tx = Math.floor(x + dx * step);
+          const tz = Math.floor(z + dz * step);
+          if (tx < 0 || tz < 0 || tz >= sim.rows || tx >= sim.cols || sim.isBlockingForTank(tx, tz)) break;
+          clear = step;
+        }
+        if (clear > bestDist) {
+          bestDist = clear;
+          bestAng = ang;
+        }
+      }
+      return bestAng;
+    }
+
+    findNearestDoorwayAhead(sim, x, z, dirAng) {
+      // Scan 2..7 blocks ahead for a narrow opening (walls on perpendicular sides)
+      const fx = Math.cos(dirAng);
+      const fz = Math.sin(dirAng);
+      const px = -fz;
+      const pz = fx;
+      for (let d = 2.0; d <= 7.0; d += 1.0) {
+        const cx = Math.floor(x + fx * d) + 0.5;
+        const cz = Math.floor(z + fz * d) + 0.5;
+        const col = Math.floor(cx);
+        const row = Math.floor(cz);
+        if (col <= 0 || row <= 0 || col >= sim.cols - 1 || row >= sim.rows - 1) continue;
+        if (sim.isBlockingForTank(col, row)) continue;
+        const leftWall = sim.isBlockingForTank(Math.floor(cx + px * 1.1), Math.floor(cz + pz * 1.1));
+        const rightWall = sim.isBlockingForTank(Math.floor(cx - px * 1.1), Math.floor(cz - pz * 1.1));
+        if (leftWall || rightWall) {
+          return { x: cx, z: cz, stackX: cx - fx * 1.5, stackZ: cz - fz * 1.5 };
+        }
+      }
+      return null;
+    }
+
+    findSquadCoverSpot(sim, tank, threatX, threatZ) {
+      const col0 = Math.floor(tank.x);
+      const row0 = Math.floor(tank.z);
+      let best = null;
+      let bestScore = -1e9;
+      for (let dr = -4; dr <= 4; dr++) {
+        for (let dc = -4; dc <= 4; dc++) {
+          const c = col0 + dc;
+          const r = row0 + dr;
+          if (c <= 0 || r <= 0 || c >= sim.cols - 1 || r >= sim.rows - 1) continue;
+          if (sim.isBlockingForTank(c, r)) continue;
+          const wx = c + 0.5;
+          const wz = r + 0.5;
+          const hasLosToThreat = sim.hasLineOfSight(wx, wz, threatX, threatZ, false, 'player');
+          if (hasLosToThreat) continue; // want cover from threat
+          const distFromSelf = Math.hypot(wx - tank.x, wz - tank.z);
+          const distFromThreat = Math.hypot(wx - threatX, wz - threatZ);
+          const score = distFromThreat * 1.4 - distFromSelf * 1.6;
+          if (score > bestScore) {
+            bestScore = score;
+            best = { x: wx, z: wz };
+          }
+        }
+      }
+      return best;
+    }
+
+    pickPatrolWaypoint(sim, tank) {
+      const col0 = Math.floor(tank.x);
+      const row0 = Math.floor(tank.z);
+      for (let attempt = 0; attempt < 18; attempt++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 5 + Math.random() * 9;
+        const c = Math.max(1, Math.min(sim.cols - 2, Math.floor(col0 + Math.cos(ang) * dist)));
+        const r = Math.max(1, Math.min(sim.rows - 2, Math.floor(row0 + Math.sin(ang) * dist)));
+        if (!sim.isBlockingForTank(c, r)) {
+          return { x: c + 0.5, z: r + 0.5 };
+        }
+      }
+      return { x: tank.homeX || tank.x, z: tank.homeZ || tank.z };
+    }
+
+    fireSquadWeapon(sim, tank, target, aimX, aimZ, dist, allies, dt) {
+      const aimAngle = Math.atan2(aimZ - tank.z, aimX - tank.x);
+      const primaryAimAngle = (tank.fixedHull || tank.fixedHullPrimary) ? tank.bodyAngle : tank.turretAngle;
+      const primaryAimDiff = Math.abs(this.normalizeAngle(primaryAimAngle - aimAngle));
+      const firingRange = tank.maxFiringRange || 14;
+      const isCrucio = tank.weaponType === 'crucio_siege';
+      const isCrucioSieged = isCrucio && (tank.isSieged || (tank.siegeProgress || 0) > 0);
+      const canArcOver = isCrucioSieged || tank.weaponType === 'artillery' || tank.weaponType === 'calliope_artillery';
+      const fTeam = (tank.team === 'red' || tank.team === 'player') ? 'player' : 'enemy';
+      const clearLOS = sim.hasLineOfSight(tank.x, tank.z, target.x, target.z, false, fTeam);
+      const targetShootable = dist <= firingRange && ((clearLOS && !!target.visibleNow) || (canArcOver && dist >= 3.0));
+      const ffBlocked = !canArcOver && this.hasFriendlyFireRisk(tank, primaryAimAngle, dist, allies);
+      const ammoReady = (tank.ammoReloadTimer || 0) <= 0 && (tank.ammoShotsLeft === undefined || tank.ammoShotsLeft > 0);
+
+      if (tank.weaponType !== 'bulldozer_blade' && ammoReady && targetShootable && !ffBlocked && primaryAimDiff < 0.15 && tank.fireCooldown <= 0) {
+        if (tank.weaponType === 'sniper_rifle') {
+          this.fireSimSniper(sim, tank, target, aimX, aimZ, dt);
+        } else {
+          const tRate = isCrucioSieged ? 1.11 : tank.fireRate;
+          const effRate = (tank.netStuckTimer > 0 || tank.netSlowTimer > 0) ? tRate * 0.5 : tRate;
+          tank.fireCooldown = 1.0 / Math.max(0.15, effRate);
+          sim.fireTankWeapon(tank, aimX, aimZ, {
+            slot: 'primary',
+            projectileId: `sim_sq_${tank.id}_${Date.now()}`
+          });
+        }
+      }
+      if (tank.secondaryWeapon && tank.secondaryCooldown <= 0 && dist <= (tank.secondaryRange || 7.5) && clearLOS && !ffBlocked && primaryAimDiff < 0.25) {
+        tank.secondaryCooldown = 1.0 / Math.max(0.2, tank.secondaryRate || 1.2);
+        sim.fireTankWeapon(tank, aimX, aimZ, { slot: 'secondary' });
+      }
+    }
+
+    updateSquadTacticsAI(dt) {
+      const sim = this.activeSim;
+      if (!sim) return;
+      const aliveTanks = this.simTanks.filter((t) => !t.dead);
+      const now = this.simTime || 0;
+
+      const aliveReds = aliveTanks.filter((t) => t.team === 'red');
+      const aliveBlues = aliveTanks.filter((t) => t.team === 'blue');
+      const squadStates = this.buildSquadGroups(aliveReds);
+
+      // Update vision & shared squad comms first
+      const tankVisibleMap = new Map();
+      aliveTanks.forEach((tank) => {
+        if (tank.netStuckTimer > 0) tank.netStuckTimer = Math.max(0, tank.netStuckTimer - dt);
+        if (tank.netSlowTimer > 0) tank.netSlowTimer = Math.max(0, tank.netSlowTimer - dt);
+        const coolRate = (tank.netStuckTimer > 0 || tank.netSlowTimer > 0) ? 0.5 : 1.0;
+        tank.fireCooldown -= dt * coolRate;
+        tank.secondaryCooldown -= dt * coolRate;
+        if (tank.ammoReloadTimer > 0) {
+          tank.ammoReloadTimer = Math.max(0, tank.ammoReloadTimer - dt);
+          if (tank.ammoReloadTimer <= 0) tank.ammoShotsLeft = 10;
+        }
+        tank.flashTime = Math.max(0, (tank.flashTime || 0) - dt);
+        tank.flash = tank.flashTime > 0 ? 1 : 0;
+        tank.recoil = Math.max(0, tank.recoil - dt * 4.2);
+
+        if (tank.lastHitAlertTimer > 0 && tank.lastHitAngle != null) {
+          tank.alertAngle = tank.lastHitAngle;
+          tank.alertTimer = 3.0;
+          tank.lastHitAlertTimer = 0;
+        }
+        tank.alertTimer = Math.max(0, (tank.alertTimer || 0) - dt);
+
+        const allOpps = tank.team === 'red' ? aliveBlues : aliveReds;
+        const known = this.updateSquadVisionCone(sim, tank, allOpps);
+        tankVisibleMap.set(tank.id, known);
+
+        // Broadcast spotted enemy or hit alert to Red squad
+        if (tank.team === 'red' && tank.squadId && squadStates.has(tank.squadId)) {
+          const sq = squadStates.get(tank.squadId);
+          const vis = known.find((k) => k.visibleNow);
+          if (vis) {
+            sq.lastContact = { x: vis.x, z: vis.z, targetId: vis.id, time: now };
+            sq.priorityTargetId = vis.id;
+            sq.phase = 'engage';
+          } else if (tank.alertTimer > 2.5 && !sq.lastContact) {
+            const estX = tank.x + Math.cos(tank.alertAngle || tank.turretAngle) * 6;
+            const estZ = tank.z + Math.sin(tank.alertAngle || tank.turretAngle) * 6;
+            sq.lastContact = { x: estX, z: estZ, targetId: null, time: now };
+          }
+        }
+      });
+
+      // Alert nearby patrol/hold defenders within 7 blocks when a defender spots an attacker or is hit
+      aliveBlues.forEach((b) => {
+        const bKnown = tankVisibleMap.get(b.id) || [];
+        const bVis = bKnown.find((k) => k.visibleNow);
+        if (bVis || b.alertTimer > 2.6) {
+          aliveBlues.forEach((ally) => {
+            if (ally.id === b.id) return;
+            if (Math.hypot(ally.x - b.x, ally.z - b.z) <= 7.5) {
+              ally.alertAngle = Math.atan2((bVis ? bVis.z : b.z) - ally.z, (bVis ? bVis.x : b.x) - ally.x);
+              ally.alertTimer = Math.max(ally.alertTimer || 0, 2.2);
+              if (bVis && ally.knownEnemies && !ally.knownEnemies.has(bVis.id)) {
+                ally.knownEnemies.set(bVis.id, Object.assign({}, bVis, { visibleNow: false, lastSeenTime: now }));
+              }
+            }
+          });
+        }
+      });
+
+      // Execute behavior per tank
+      aliveTanks.forEach((tank) => {
+        const { bodyRate, turretRate } = this.getTurnRatesForTank(tank);
+        const allies = aliveTanks.filter((t) => t.team === tank.team && t.id !== tank.id);
+        let opponents = tankVisibleMap.get(tank.id) || [];
+
+        if (tank.team === 'red') {
+          // ==================== COHESIVE SQUAD AI ====================
+          const sq = squadStates.get(tank.squadId);
+          const squadMembers = sq ? sq.members : [tank];
+          // Share visible enemies across squadmates
+          const merged = new Map(opponents.map((o) => [o.id, o]));
+          squadMembers.forEach((mate) => {
+            if (mate.id === tank.id || !mate.knownEnemies) return;
+            mate.knownEnemies.forEach((mem, id) => {
+              if (mem.visibleNow && !merged.has(id)) {
+                merged.set(id, Object.assign({}, mem, { visibleNow: false }));
+              }
+            });
+          });
+          opponents = Array.from(merged.values());
+
+          // Pick target: prioritize squad priority target if visible/known, else nearest
+          let target = opponents.find((o) => sq && o.id === sq.priorityTargetId) || null;
+          if (!target && opponents.length > 0) {
+            target = opponents.slice().sort((a, b) => {
+              if (a.visibleNow !== b.visibleNow) return a.visibleNow ? -1 : 1;
+              return Math.hypot(a.x - tank.x, a.z - tank.z) - Math.hypot(b.x - tank.x, b.z - tank.z);
+            })[0];
+          }
+
+          const hpRatio = tank.hp / Math.max(1, tank.maxHp);
+          const isInjured = hpRatio < 0.36 && squadMembers.length > 1;
+          let moveAng = tank.bodyAngle;
+          let moveSpeed = 0;
+          let desiredLookAng = tank.turretAngle;
+
+          if (target) {
+            const dist = Math.hypot(target.x - tank.x, target.z - tank.z);
+            const aimInfo = this.getLeadAimPosition(tank, target);
+            const aimAng = Math.atan2(aimInfo.z - tank.z, aimInfo.x - tank.x);
+            desiredLookAng = aimAng;
+
+            if (isInjured) {
+              // Fall back behind cover / healthy squadmates
+              const cover = this.findSquadCoverSpot(sim, tank, target.x, target.z);
+              if (cover && Math.hypot(cover.x - tank.x, cover.z - tank.z) > 0.7) {
+                moveAng = this.getHuntingMoveAngle(sim, tank, cover.x, cover.z);
+                moveSpeed = tank.speed * 0.95;
+              }
+            } else if (tank.squadRole === 'overwatch') {
+              // Hold doorway/long-angle overwatch at ideal range
+              const idealMin = Math.min(8.5, (tank.maxFiringRange || 14) * 0.55);
+              if (!target.visibleNow) {
+                moveAng = this.getHuntingMoveAngle(sim, tank, target.x, target.z);
+                moveSpeed = tank.speed * 0.65;
+              } else if (dist < idealMin * 0.75) {
+                moveAng = aimAng + Math.PI;
+                moveSpeed = tank.speed * 0.55;
+              } else {
+                // Hold angle & strafe slightly to avoid return fire
+                moveAng = aimAng + Math.PI * 0.5 * (tank.flankDir || 1);
+                moveSpeed = tank.speed * 0.25;
+              }
+            } else if (tank.squadRole === 'flanker') {
+              // Flank wide to hit enemy from alternate doorway/side
+              const perpAng = aimAng + (Math.PI * 0.48) * (tank.pincerSign || 1);
+              const flankGoalX = target.x + Math.cos(perpAng) * 4.5;
+              const flankGoalZ = target.z + Math.sin(perpAng) * 4.5;
+              moveAng = this.getHuntingMoveAngle(sim, tank, flankGoalX, flankGoalZ);
+              moveSpeed = tank.speed * (dist > 4.5 ? 0.98 : 0.65);
+            } else {
+              // Breacher & Support: push room together, slicing corners
+              if (!target.visibleNow || dist > 5.5) {
+                moveAng = this.getHuntingMoveAngle(sim, tank, target.x, target.z);
+                moveSpeed = tank.speed * 0.88;
+              } else {
+                // Pie/strafe while closing in
+                const strafe = aimAng + (Math.PI * 0.35) * (tank.flankDir || 1);
+                moveAng = strafe;
+                moveSpeed = tank.speed * 0.5;
+              }
+            }
+
+            // Fire if turret & hull are aligned within turn limits
+            this.fireSquadWeapon(sim, tank, target, aimInfo.x, aimInfo.z, dist, allies, dt);
+          } else {
+            // No active target: cohesive squad advance, doorway stack, & room clearing
+            let goalX = sq && sq.lastContact ? sq.lastContact.x : null;
+            let goalZ = sq && sq.lastContact ? sq.lastContact.z : null;
+            if (goalX == null && aliveBlues.length > 0) {
+              // Head toward nearest defender sector (without cheating exact LOS)
+              const nearestBlue = aliveBlues.slice().sort((a, b) =>
+                Math.hypot(a.x - sq.cx, a.z - sq.cz) - Math.hypot(b.x - sq.cx, b.z - sq.cz)
+              )[0];
+              goalX = nearestBlue.x;
+              goalZ = nearestBlue.z;
+            }
+
+            if (goalX != null) {
+              const pathAng = this.getHuntingMoveAngle(sim, tank, goalX, goalZ);
+              const distFromCentroid = Math.hypot(tank.x - sq.cx, tank.z - sq.cz);
+              const maxMateDist = Math.max(...squadMembers.map((m) => Math.hypot(m.x - sq.cx, m.z - sq.cz)));
+              const doorway = this.findNearestDoorwayAhead(sim, tank.x, tank.z, pathAng);
+
+              if (tank.squadRole === 'overwatch') {
+                // Overwatch trails slightly and holds angles down hallways/doorways
+                if (distFromCentroid > 3.2 || Math.hypot(tank.x - goalX, tank.z - goalZ) > 7.5) {
+                  moveAng = pathAng;
+                  moveSpeed = tank.speed * 0.72;
+                } else {
+                  moveSpeed = 0;
+                }
+                const angleHold = this.findDoorwayOrCornerAngle(sim, tank.x, tank.z, pathAng);
+                const sweep = Math.sin(now * 1.4 + tank.id) * 0.45;
+                desiredLookAng = angleHold + sweep;
+              } else if (doorway && maxMateDist > 3.6 && Math.hypot(tank.x - doorway.x, tank.z - doorway.z) < 2.8) {
+                // Stack at doorway & wait briefly for squadmates while aiming into the doorway
+                moveAng = this.getHuntingMoveAngle(sim, tank, doorway.stackX, doorway.stackZ);
+                moveSpeed = Math.hypot(tank.x - doorway.stackX, tank.z - doorway.stackZ) > 0.6 ? tank.speed * 0.55 : 0;
+                desiredLookAng = pathAng + Math.sin(now * 2.2 + tank.id) * 0.5;
+              } else if (distFromCentroid > 4.2 && Math.hypot(tank.x - goalX, tank.z - goalZ) > Math.hypot(sq.cx - goalX, sq.cz - goalZ)) {
+                // Leading tank slows down so squad stays cohesive
+                moveAng = pathAng;
+                moveSpeed = tank.speed * 0.42;
+                desiredLookAng = pathAng + Math.sin(now * 2.0 + tank.id) * 0.65;
+              } else {
+                // Advance & slice corners left/right as entering rooms
+                moveAng = pathAng;
+                moveSpeed = tank.speed * 0.85;
+                const sliceSweep = Math.sin(now * 2.4 + tank.id * 1.7) * 0.75;
+                desiredLookAng = tank.alertTimer > 0 && tank.alertAngle != null ? tank.alertAngle : (pathAng + sliceSweep);
+              }
+            }
+          }
+
+          // Smooth realistic hull & turret turning
+          if (moveSpeed > 0.05 && !(tank.netStuckTimer > 0)) {
+            tank.bodyAngle = this.rotateToward(tank.bodyAngle, moveAng, bodyRate * dt);
+            const moveAlign = Math.cos(this.normalizeAngle(tank.bodyAngle - moveAng));
+            const effSpd = moveSpeed * Math.max(0.25, moveAlign);
+            tank.vx = Math.cos(tank.bodyAngle) * effSpd;
+            tank.vz = Math.sin(tank.bodyAngle) * effSpd;
+          } else {
+            tank.vx = 0;
+            tank.vz = 0;
+          }
+          const turretTarget = (tank.fixedHull || tank.fixedHullPrimary) ? tank.bodyAngle : desiredLookAng;
+          tank.turretAngle = this.rotateToward(tank.turretAngle, turretTarget, turretRate * dt);
+        } else {
+          // ==================== DEFENDER TEAM (HOLD vs PATROL) ====================
+          const stance = tank.stance || this.defenderStance || 'hold';
+          const target = opponents.slice().sort((a, b) => {
+            if (a.visibleNow !== b.visibleNow) return a.visibleNow ? -1 : 1;
+            return Math.hypot(a.x - tank.x, a.z - tank.z) - Math.hypot(b.x - tank.x, b.z - tank.z);
+          })[0] || null;
+
+          let moveAng = tank.bodyAngle;
+          let moveSpeed = 0;
+          let desiredLookAng = tank.turretAngle;
+
+          if (target) {
+            const dist = Math.hypot(target.x - tank.x, target.z - tank.z);
+            const aimInfo = this.getLeadAimPosition(tank, target);
+            const aimAng = Math.atan2(aimInfo.z - tank.z, aimInfo.x - tank.x);
+            desiredLookAng = aimAng;
+
+            if (stance === 'hold') {
+              // Hold Position: anchor near post, turn hull if fixedHull, slight jitter/dodge only
+              const homeDist = Math.hypot(tank.x - (tank.homeX || tank.x), tank.z - (tank.homeZ || tank.z));
+              if (homeDist > 1.8) {
+                moveAng = this.getHuntingMoveAngle(sim, tank, tank.homeX, tank.homeZ);
+                moveSpeed = tank.speed * 0.65;
+              } else if (tank.fixedHull || tank.fixedHullPrimary) {
+                moveAng = aimAng;
+                moveSpeed = 0;
+                tank.bodyAngle = this.rotateToward(tank.bodyAngle, aimAng, bodyRate * dt);
+              }
+            } else {
+              // Patrol defender: engage tactically, advance if target lost behind corner
+              if (!target.visibleNow || dist > (tank.maxFiringRange || 14) * 0.85) {
+                moveAng = this.getHuntingMoveAngle(sim, tank, target.x, target.z);
+                moveSpeed = tank.speed * 0.8;
+              } else {
+                moveAng = aimAng + Math.PI * 0.45 * (tank.flankDir || 1);
+                moveSpeed = tank.speed * 0.45;
+              }
+            }
+            this.fireSquadWeapon(sim, tank, target, aimInfo.x, aimInfo.z, dist, allies, dt);
+          } else if (stance === 'patrol') {
+            // Walk multi-room patrol waypoints & sweep turret down hallways
+            if (!tank.patrolWaypoint || Math.hypot(tank.x - tank.patrolWaypoint.x, tank.z - tank.patrolWaypoint.z) < 1.1 || (tank.stuckTimer || 0) > 0.4) {
+              tank.patrolWaypoint = this.pickPatrolWaypoint(sim, tank);
+              tank.stuckTimer = 0;
+            }
+            moveAng = this.getHuntingMoveAngle(sim, tank, tank.patrolWaypoint.x, tank.patrolWaypoint.z);
+            moveSpeed = tank.speed * 0.65;
+            const scanSweep = Math.sin(now * 1.6 + tank.id * 1.3) * 0.72;
+            desiredLookAng = (tank.alertTimer > 0 && tank.alertAngle != null) ? tank.alertAngle : (moveAng + scanSweep);
+          } else {
+            // Hold Position: stay at post, face best open doorway/hallway, sweep cone slowly
+            if (tank.holdAngle == null) {
+              tank.holdAngle = this.findDoorwayOrCornerAngle(sim, tank.x, tank.z, tank.homeAngle != null ? tank.homeAngle : Math.PI);
+            }
+            const homeDist = Math.hypot(tank.x - (tank.homeX || tank.x), tank.z - (tank.homeZ || tank.z));
+            if (homeDist > 1.0) {
+              moveAng = this.getHuntingMoveAngle(sim, tank, tank.homeX, tank.homeZ);
+              moveSpeed = tank.speed * 0.6;
+            }
+            const sweep = Math.sin(now * 1.1 + tank.id * 1.1) * 0.65;
+            desiredLookAng = (tank.alertTimer > 0 && tank.alertAngle != null) ? tank.alertAngle : (tank.holdAngle + sweep);
+          }
+
+          if (moveSpeed > 0.05 && !(tank.netStuckTimer > 0)) {
+            tank.bodyAngle = this.rotateToward(tank.bodyAngle, moveAng, bodyRate * dt);
+            const moveAlign = Math.cos(this.normalizeAngle(tank.bodyAngle - moveAng));
+            const effSpd = moveSpeed * Math.max(0.25, moveAlign);
+            tank.vx = Math.cos(tank.bodyAngle) * effSpd;
+            tank.vz = Math.sin(tank.bodyAngle) * effSpd;
+          } else {
+            tank.vx = 0;
+            tank.vz = 0;
+          }
+          const turretTarget = (tank.fixedHull || tank.fixedHullPrimary) ? tank.bodyAngle : desiredLookAng;
+          tank.turretAngle = this.rotateToward(tank.turretAngle, turretTarget, turretRate * dt);
+        }
+
+        // Apply squad cohesion separation + grid collision
+        if (tank.vx !== 0 || tank.vz !== 0) {
+          allies.forEach((ally) => {
+            const d = Math.hypot(ally.x - tank.x, ally.z - tank.z);
+            const minSep = (tank.radius || 0.42) + (ally.radius || 0.42) + 0.35;
+            if (d > 0.01 && d < minSep) {
+              const push = ((minSep - d) / minSep) * 1.8;
+              tank.vx += ((tank.x - ally.x) / d) * push;
+              tank.vz += ((tank.z - ally.z) / d) * push;
+            }
+          });
+          const startX = tank.x;
+          const startZ = tank.z;
+          tank.radius = 0.40 * (tank.scale || 1.0);
+          tank.x += tank.vx * dt;
+          sim.resolveTankGridCollision(tank);
+          tank.z += tank.vz * dt;
+          sim.resolveTankGridCollision(tank);
+          if (Math.hypot(tank.x - startX, tank.z - startZ) < Math.hypot(tank.vx, tank.vz) * dt * 0.2) {
+            tank.stuckTimer = (tank.stuckTimer || 0) + dt;
+            if (tank.stuckTimer > 0.35) {
+              tank.flankDir = -(tank.flankDir || 1);
+              tank.pincerSign = -(tank.pincerSign || 1);
+            }
+          } else {
+            tank.stuckTimer = Math.max(0, (tank.stuckTimer || 0) - dt * 2.0);
+          }
+        }
+      });
+    }
+
     openMapSelectionModal() {
       const modal = document.getElementById('sim-map-modal');
       const grid = document.getElementById('sim-map-grid');
@@ -3966,11 +4642,13 @@ window.BTW = window.BTW || {};
         mapId: this.selectedMapId,
         mapName,
         simMode: this.simMode || 'standard',
+        defenderStance: this.defenderStance || 'hold',
         units: (this.placedUnits || []).map((u) => ({
           key: u.key,
           category: u.category,
           team: u.team,
           variantId: u.variantId || null,
+          stance: u.stance || (u.team === 'blue' ? (this.defenderStance || 'hold') : 'squad'),
           x: +u.x.toFixed(2),
           z: +u.z.toFixed(2)
         })),
@@ -3991,14 +4669,13 @@ window.BTW = window.BTW || {};
       if (data.mapId) {
         this.selectMap(data.mapId);
       }
+      if (data.defenderStance) {
+        this.defenderStance = data.defenderStance;
+      }
       if (data.simMode && data.simMode !== this.simMode) {
         this.simMode = data.simMode;
-        const modeBtn = document.getElementById('sim-btn-mode');
-        if (modeBtn) {
-          modeBtn.textContent = this.simMode === 'tactical' ? '⚡ ELITE' : '⚙️ STD';
-          modeBtn.className = `btn btn-sm sim-compact-btn ${this.simMode === 'tactical' ? 'btn-blue' : 'btn-dark'}`;
-        }
       }
+      this.updateModeButtonUI();
       this.placedUnits = [];
       if (this.placedObstacles) this.placedObstacles.clear();
       for (const o of (data.obstacles || [])) {
@@ -4014,7 +4691,7 @@ window.BTW = window.BTW || {};
         });
       }
       for (const u of (data.units || [])) {
-        this.placeUnit(u.x, u.z, u.team, u.category, u.key, u.variantId || null);
+        this.placeUnit(u.x, u.z, u.team, u.category, u.key, u.variantId || null, u.stance || null);
       }
       this.updateCounts();
       const savesModal = document.getElementById('sim-saves-modal');

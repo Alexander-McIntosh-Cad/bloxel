@@ -58,6 +58,7 @@ window.BTW = window.BTW || {};
       tankStatUpgrades: {},
       selectedAiVariants: {},
       aiTankUseKills: {},
+      aiTankStats: {},
       campaign2Stars: {},
       unlockedCampaign2Level: 1,
       unlockedCampaign2World2Level: 7,
@@ -374,6 +375,18 @@ window.BTW = window.BTW || {};
               if (validTankIds.has(tid)) cleanAiTankUseKills[tid] = cleanInt(kVal, 0, 999999, 0);
             }
           }
+          const cleanAiTankStats = {};
+          const masteryKeys = ['damageDealt', 'kills', 'damageTaken', 'distanceDriven', 'shotsHit', 'critsLanded', 'damageReduced', 'shotsReflected'];
+          if (parsedObj.aiTankStats && typeof parsedObj.aiTankStats === 'object') {
+            for (const [tid, stObj] of Object.entries(parsedObj.aiTankStats)) {
+              if (!validTankIds.has(tid) || !stObj || typeof stObj !== 'object') continue;
+              const entry = {};
+              for (const mk of masteryKeys) {
+                entry[mk] = cleanInt(stObj[mk], 0, 99999999, 0);
+              }
+              cleanAiTankStats[tid] = entry;
+            }
+          }
           const cleanCampaign2Stars = {};
           if (parsedObj.campaign2Stars && typeof parsedObj.campaign2Stars === 'object') {
             for (const [k, v] of Object.entries(parsedObj.campaign2Stars)) {
@@ -405,6 +418,7 @@ window.BTW = window.BTW || {};
             tankStatUpgrades: cleanTankStatUpgrades,
             selectedAiVariants: cleanSelectedAiVariants,
             aiTankUseKills: cleanAiTankUseKills,
+            aiTankStats: cleanAiTankStats,
             campaign2Stars: cleanCampaign2Stars,
             unlockedCampaign2Level: cleanInt(parsedObj.unlockedCampaign2Level, 1, 99, 1),
             unlockedCampaign2World2Level: cleanInt(parsedObj.unlockedCampaign2World2Level, 7, 99, 7),
@@ -602,21 +616,18 @@ window.BTW = window.BTW || {};
 
         let damage, shotSpeedRaw, bulletSpeedMult, fireRate, speedRaw, speed, hp, critChance, critDamage, damageReduction, reflectionChance;
         if (isAiTank) {
-          const useKills = this.getAiTankUseKills(def.id);
-          const cappedKills = Math.min(100, useKills);
-          const combatKillMult = 1 + cappedKills * 0.01;
-          const speedKillMult = 1 + cappedKills * 0.005;
-          damage = +((def.baseDamage || 25) * ts.damageMult * combatKillMult).toFixed(2);
-          shotSpeedRaw = +(ts.shotSpeedMult || 1.0).toFixed(2);
+          const mb = this.getAiTankMasteryBonuses(def.id);
+          damage = +((def.baseDamage || 25) * ts.damageMult * mb.damageMult).toFixed(2);
+          shotSpeedRaw = +((ts.shotSpeedMult || 1.0) * mb.shotSpeedMult).toFixed(2);
           bulletSpeedMult = +Math.min(4.5, Math.max(0.4, shotSpeedRaw)).toFixed(2);
-          fireRate = +((def.baseFireRate || 1.5) * ts.fireRateMult * combatKillMult).toFixed(2);
-          speed = +Math.max(1.2, (def.baseSpeed || 3.2) * ts.speedMult * speedKillMult).toFixed(2);
+          fireRate = +((def.baseFireRate || 1.5) * ts.fireRateMult * mb.fireRateMult).toFixed(2);
+          speed = +Math.max(1.2, (def.baseSpeed || 3.2) * ts.speedMult * mb.speedMult).toFixed(2);
           speedRaw = +(speed / 0.038).toFixed(2);
-          hp = Math.round((def.baseHp || 120) * (ts.health ? (ts.health / (baseTs.health || ts.health || 100)) : 1) * combatKillMult);
-          critChance = +Math.min(1.0, 0.02 * ts.critChanceMult).toFixed(4);
-          critDamage = +((1.25) * ts.critDamageMult).toFixed(2);
-          damageReduction = +Math.min(0.85, ts.damageReduction || 0).toFixed(4);
-          reflectionChance = +Math.min(0.85, ts.reflectionChance || 0).toFixed(4);
+          hp = Math.round((def.baseHp || 120) * (ts.health ? (ts.health / (baseTs.health || ts.health || 100)) : 1) * mb.hpMult);
+          critChance = +Math.min(1.0, 0.02 * ts.critChanceMult + mb.critChanceAdd).toFixed(4);
+          critDamage = +((1.25) * ts.critDamageMult + mb.critDamageAdd).toFixed(2);
+          damageReduction = +Math.min(0.85, Math.max(0.03, ts.damageReduction || 0) + mb.damageReductionAdd).toFixed(4);
+          reflectionChance = +Math.min(0.85, Math.max(0.03, ts.reflectionChance || 0) + mb.reflectionChanceAdd).toFixed(4);
         } else {
           const gunS = (gunNode && (gunNode.stats || gunNode.sheetStats)) || { damage: 25, shotSpeed: 1, fireRate: 1.5 };
           const armorS = (armorNode && (armorNode.stats || armorNode.sheetStats)) || { health: 10, damageReduction: 0, reflectionChance: 0, speedPct: -10 };
@@ -680,12 +691,22 @@ window.BTW = window.BTW || {};
           }
         }
 
+        let specialUpgradeActive = null;
+        if (isAiTank && def.specialUpgrade) {
+          const useKills = this.getAiTankUseKills(def.id);
+          if (useKills >= (def.specialUpgrade.reqKills || 25)) {
+            specialUpgradeActive = def.specialUpgrade.id;
+            if (def.specialUpgrade.name) effectsSet.add(def.specialUpgrade.name);
+          }
+        }
+
         return {
           def,
           upgrades: { hp: 0, damage: 0, fireRate: 0, speed: 0 },
           parts: effParts,
           aiVariantKey,
           aiVariantMeta,
+          specialUpgradeActive,
           isSheetTest: true,
           effects: [...effectsSet],
           hp,
@@ -3645,21 +3666,82 @@ window.BTW = window.BTW || {};
         }
         const btnOpenTT = document.getElementById('btn-open-tech-tree');
         if (btnOpenTT) btnOpenTT.style.setProperty('display', def.unlockKills ? 'none' : 'inline-flex', 'important');
+        const infoCardEl = document.querySelector('#screen-hangar .tp-tank-info-card');
+        if (infoCardEl) infoCardEl.classList.toggle('top-center', !def.unlockKills);
+        const leftTechPanel = document.getElementById('tp-left-tech-panel');
+        if (leftTechPanel) {
+          leftTechPanel.style.display = def.unlockKills ? 'none' : 'flex';
+          const eqListEl = document.getElementById('tp-equipped-list');
+          if (eqListEl && !def.unlockKills) {
+            eqListEl.innerHTML = '';
+            const tt = window.BTW.TechTrees;
+            const catalog = (window.BTW.Data && window.BTW.Data.UPGRADES) || {};
+            const instCatalog = (tt && tt.INSTALLABLE_EFFECTS) || [];
+            const installedByNode = (this.saveData && this.saveData.installedEffectsByNode) || {};
+            const slots = [
+              { sub: 'gun', label: 'GUN' },
+              { sub: 'armor', label: 'ARMOR' },
+              { sub: 'turret', label: 'TURRET' },
+              { sub: 'engine', label: 'ENGINE' },
+              { sub: 'tread', label: 'TREAD' }
+            ];
+            for (const sl of slots) {
+              const partId = stats.parts && stats.parts[sl.sub];
+              const node = (tt && tt.NODE_MAP && tt.NODE_MAP[partId]) || catalog[partId];
+              const partName = (node && node.name) || partId || 'Standard';
+              const ns = (node && (node.stats || node.sheetStats)) || {};
+              const effId = installedByNode[partId];
+              const effDef = effId ? instCatalog.find((e) => e.id === effId) : null;
+              const statLines = [];
+              if (sl.sub === 'gun') {
+                if (ns.damage != null) statLines.push(`${ns.damage} DMG`);
+                if (ns.fireRate != null) statLines.push(`${ns.fireRate}/s${ns.shotSpeed && ns.shotSpeed !== 1 ? ` • ${ns.shotSpeed}x` : ''}`);
+              } else if (sl.sub === 'armor') {
+                const line1 = [];
+                if (ns.health) line1.push(`+${ns.health} HP`);
+                if (ns.damageReduction) line1.push(`${Math.round(ns.damageReduction * 100)}% DR`);
+                if (line1.length) statLines.push(line1.join(' • '));
+                const line2 = [];
+                if (ns.reflectionChance) line2.push(`${Math.round(ns.reflectionChance * 100)}% REFL`);
+                if (ns.speedPct) line2.push(`${ns.speedPct > 0 ? '+' : ''}${ns.speedPct}% SPD`);
+                if (line2.length) statLines.push(line2.join(' • '));
+              } else if (sl.sub === 'turret') {
+                const line1 = [];
+                if (ns.damage) line1.push(`+${ns.damage} DMG`);
+                if (ns.critChance) line1.push(`${Math.round(ns.critChance * 100)}% CRIT`);
+                if (line1.length) statLines.push(line1.join(' • '));
+                if (ns.critDamage) statLines.push(`+${Math.round(ns.critDamage * 100)}% CD`);
+              } else if (sl.sub === 'engine') {
+                if (ns.speed != null) statLines.push(`+${ns.speed} SPD`);
+                if (ns.health) statLines.push(`+${ns.health} HP`);
+              } else if (sl.sub === 'tread') {
+                if (ns.speed != null) statLines.push(`+${ns.speed} SPD`);
+              }
+              if (effDef) statLines.push(`<span style="color:#4cd964;">★ ${effDef.name}</span>`);
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'tp-equipped-item';
+              btn.title = `Open ${sl.label} Tech Tree`;
+              btn.innerHTML = `
+                <div class="tp-equipped-left">
+                  <span class="tp-equipped-slot">${sl.label}</span>
+                  <span class="tp-equipped-name">${partName}</span>
+                </div>
+                <div class="tp-equipped-stats">${statLines.map((l) => `<span>${l}</span>`).join('')}</div>
+              `;
+              btn.addEventListener('click', () => {
+                window.BTW.Audio.uiClick();
+                this.openTechTreeModal(sl.sub);
+              });
+              eqListEl.appendChild(btn);
+            }
+          }
+        }
         if (def.unlockKills) {
           const reqKills = def.unlockKills || 500;
           const gotUnlockKills = this.getAiTankKills(def);
           const unlockPct = Math.max(0, Math.min(100, Math.round((gotUnlockKills / reqKills) * 100)));
           const useKills = this.getAiTankUseKills(def.id);
-          const curCap = Math.min(100, useKills);
-          const nextCap = Math.min(100, useKills + 1);
-          const curCombatMult = 1 + curCap * 0.01;
-          const nextCombatMult = 1 + nextCap * 0.01;
-          const curSpdMult = 1 + curCap * 0.005;
-          const nextSpdMult = 1 + nextCap * 0.005;
-          const dHp = Math.round(stats.hp * (nextCombatMult / curCombatMult)) - stats.hp;
-          const dDmg = +(stats.damage * (nextCombatMult / curCombatMult) - stats.damage).toFixed(2);
-          const dRof = +(stats.fireRate * (nextCombatMult / curCombatMult) - stats.fireRate).toFixed(2);
-          const dSpd = +(stats.speed * (nextSpdMult / curSpdMult) - stats.speed).toFixed(2);
           detailLines.push(
             `<div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">` +
               `<div style="display:flex; justify-content:space-between; font-size:10.5px; font-weight:800; color:${isUnlocked ? '#4cd964' : '#ffd54f'};">` +
@@ -3668,10 +3750,20 @@ window.BTW = window.BTW || {};
               `<div style="width:100%; height:5px; background:#0f172a; border-radius:4px; overflow:hidden; margin:3px 0 6px 0;">` +
                 `<div style="width:${unlockPct}%; height:100%; background:${isUnlocked ? '#4cd964' : '#ffd54f'};"></div>` +
               `</div>` +
-              `<div style="font-size:10.5px; font-weight:800; color:#7dd3fc;">KILLS WITH TANK: ${useKills} (+${curCap}% STATS)</div>` +
-              (curCap < 100
-                ? `<div style="font-size:10px; color:#94a3b8; margin-top:2px;">Next Kill Delta: <b style="color:#4cd964;">+${Math.max(1, dHp)} HP</b> • <b style="color:#4cd964;">+${dDmg} DMG</b> • <b style="color:#4cd964;">+${dRof}/s</b> • <b style="color:#4cd964;">+${dSpd} SPD</b></div>`
-                : `<div style="font-size:10px; color:#4cd964; margin-top:2px;">MAX KILL UPGRADE REACHED (+100%)</div>`) +
+              (def.specialUpgrade
+                ? (() => {
+                    const sp = def.specialUpgrade;
+                    const spReq = sp.reqKills || 25;
+                    const spGot = Math.min(spReq, useKills);
+                    const spUnlocked = useKills >= spReq;
+                    return `<div style="margin-top:6px; padding:5px 7px; border-radius:5px; background:rgba(15,23,42,0.75); border:1px solid ${spUnlocked ? '#4cd964' : '#334155'};">` +
+                      `<div style="display:flex; justify-content:space-between; font-size:10px; font-weight:800; color:${spUnlocked ? '#4cd964' : '#fbbf24'};">` +
+                        `<span>★ ${sp.name}</span><span>${spUnlocked ? 'UNLOCKED ✓' : `${spGot}/${spReq} KILLS`}</span>` +
+                      `</div>` +
+                      `<div style="font-size:9.5px; color:#cbd5e1; margin-top:2px;">${sp.desc}</div>` +
+                    `</div>`;
+                  })()
+                : '') +
             `</div>`
           );
         }
@@ -3763,9 +3855,53 @@ window.BTW = window.BTW || {};
 
       const upListEl = document.getElementById('upgrade-list');
       if (upListEl) upListEl.style.display = 'flex';
+      const upSectionEl = document.querySelector('#screen-hangar .tp-upgrades-section');
+      if (upSectionEl) upSectionEl.classList.toggle('compact-upgrades', !def.unlockKills);
+      const upTitleEl = document.querySelector('#screen-hangar .tp-upgrades-title');
+      if (upTitleEl) upTitleEl.textContent = def.unlockKills ? 'COMBAT MASTERY' : 'UPGRADES';
 
-      // Per-Tank Stat Upgrades (multipliers & additions for the selected tank)
-      if (upListEl) {
+      // AI Tanks: Stat-driven progress bars replacing coin upgrades
+      if (upListEl && def.unlockKills) {
+        const sidePanelEl = document.getElementById('tp-upgrade-side-panel');
+        if (sidePanelEl) {
+          sidePanelEl.style.display = 'none';
+          sidePanelEl.innerHTML = '';
+        }
+        upListEl.innerHTML = '';
+        const masteryDefs = (window.BTW.Data && window.BTW.Data.AI_TANK_MASTERY_UPGRADES) || [];
+        const statRec = this.getAiTankStatsRecord(def.id);
+        for (const mDef of masteryDefs) {
+          const val = Number(statRec[mDef.statKey]) || 0;
+          const prog = this.getAiTankMasteryTier(val, mDef.thresholds);
+          const item = document.createElement('div');
+          item.className = 'upgrade-row tp-part-card';
+          item.style.cssText = 'display:flex; flex-direction:column; gap:6px; cursor:default;';
+          item.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%;">
+              <div>
+                <div class="tp-part-name">${mDef.name}</div>
+                <div class="tp-archetype-tag" style="color:${mDef.color};">${mDef.statLabel.toUpperCase()} → ${mDef.upgradeLabel.toUpperCase()}</div>
+              </div>
+              <div style="text-align:right;">
+                <div class="tp-archetype-tag">${prog.maxed ? '<span class="tp-maxed-badge">MAXED ✓</span>' : `TIER ${prog.tier} / ${mDef.thresholds.length}`}</div>
+                <div style="font-size:11px; font-weight:800; color:#e2e8f0; margin-top:2px;">
+                  ${mDef.formatBonus(prog.tier)}${!prog.maxed ? ` <span style="color:#4cd964; font-size:10px;">(Next ${mDef.formatStep()})</span>` : ''}
+                </div>
+              </div>
+            </div>
+            <div style="width:100%;">
+              <div style="display:flex; justify-content:space-between; font-size:10px; font-weight:700; color:#94a3b8; margin-bottom:3px;">
+                <span>${mDef.statLabel}</span>
+                <span style="color:#f8fafc;">${prog.maxed ? `${val.toLocaleString()} (MAX)` : `${val.toLocaleString()} / ${prog.nextThreshold.toLocaleString()}`}</span>
+              </div>
+              <div style="width:100%; height:7px; background:#0f172a; border:1px solid #334155; border-radius:4px; overflow:hidden;">
+                <div style="width:${prog.pct}%; height:100%; background:${mDef.color}; transition:width 0.25s ease;"></div>
+              </div>
+            </div>
+          `;
+          upListEl.appendChild(item);
+        }
+      } else if (upListEl) {
         upListEl.innerHTML = '';
         const statDefs = (window.BTW.Data && window.BTW.Data.TANK_STAT_UPGRADES) || [];
         const sheetCfg = window.BTW.Data && window.BTW.Data.SHEET_TEST_CONFIG;
@@ -3815,7 +3951,7 @@ window.BTW = window.BTW || {};
             </div>
             ${maxed ? `<span class="tp-maxed-badge" style="text-align:center;">MAXED ✓</span>` : `
               <button type="button" class="btn btn-sm btn-gold" id="btn-side-panel-upgrade" ${!isUnlocked || !canAfford ? 'disabled' : ''}>
-                UPGRADE (${cost} 🪙)
+                UPGRADE (${cost} <svg class="voxel-pickup-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" style="display:inline-block; vertical-align:-1px;"><rect x="3" y="13" width="11" height="2" fill="#7a5500"/><rect x="13" y="3" width="2" height="11" fill="#996b00"/><rect x="13" y="13" width="2" height="2" fill="#5c3f00"/><rect x="1" y="1" width="12" height="12" fill="#ffcc22"/><rect x="2" y="2" width="10" height="10" fill="#fff08a"/><rect x="4" y="4" width="6" height="6" fill="#e0a800"/><rect x="5" y="4" width="3" height="4" fill="#fff5b5"/></svg>)
               </button>
             `}
           `;
@@ -3849,10 +3985,19 @@ window.BTW = window.BTW || {};
             pipsHtml += i < curTier ? '<div class="tp-pip filled"></div>' : '<div class="tp-pip"></div>';
           }
 
-          const isSelected = this.selectedStatUpgradeKey === uDef.key;
+          const sidePanelEl = document.getElementById('tp-upgrade-side-panel');
+          if (sidePanelEl) {
+            sidePanelEl.style.display = 'none';
+            sidePanelEl.innerHTML = '';
+          }
+
           const item = document.createElement('div');
-          item.className = `upgrade-row tp-part-card${isSelected ? ' selected' : ''}`;
+          item.className = 'upgrade-row tp-part-card';
           item.style.display = 'flex';
+          item.style.cursor = (isUnlocked && !maxed && canAfford) ? 'pointer' : 'default';
+          if (!isUnlocked || (!maxed && !canAfford)) {
+            item.style.opacity = '0.72';
+          }
           item.innerHTML = `
             <div class="tp-part-info">
               <div class="tp-part-name">${uDef.name}</div>
@@ -3861,38 +4006,23 @@ window.BTW = window.BTW || {};
                 <div class="tp-pips">${pipsHtml}</div>
               </div>
             </div>
-            <div class="tp-part-deltas tp-part-delta">
+            <div class="tp-part-deltas tp-part-delta" style="text-align:right; align-items:flex-end;">
               <div class="tp-delta-line"><span class="tp-delta-tag">NOW</span> ${uDef.formatVal(baseTs, curTier)}</div>
               ${!maxed ? `<div class="tp-delta-line"><span class="tp-delta-tag">NEXT</span><span class="tp-delta-next">${uDef.formatStep()}</span></div>` : ''}
-            </div>
-            <div class="tp-part-action tp-part-action-group">
-              ${maxed ? `
-                <span class="tp-maxed-badge">MAXED ✓</span>
-              ` : `
-                <button class="btn btn-sm btn-gold tp-order-btn" ${!isUnlocked || !canAfford ? 'disabled' : ''}>
-                  <span class="tp-btn-title">UPGRADE</span>
-                  <span class="tp-btn-cost">${cost} <span class="tp-coin-badge">🪙</span></span>
-                </button>
-              `}
+              <div class="tp-delta-line" style="margin-top:2px;">
+                ${maxed
+                  ? `<span class="tp-maxed-badge">MAXED ✓</span>`
+                  : `<span style="color:${canAfford ? '#ffd54f' : '#94a3b8'}; font-weight:800; display:inline-flex; align-items:center; gap:4px;">${cost} <svg class="voxel-pickup-icon" width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="3" y="13" width="11" height="2" fill="#7a5500"/><rect x="13" y="3" width="2" height="11" fill="#996b00"/><rect x="13" y="13" width="2" height="2" fill="#5c3f00"/><rect x="1" y="1" width="12" height="12" fill="#ffcc22"/><rect x="2" y="2" width="10" height="10" fill="#fff08a"/><rect x="4" y="4" width="6" height="6" fill="#e0a800"/><rect x="5" y="4" width="3" height="4" fill="#fff5b5"/></svg></span>`}
+              </div>
             </div>
           `;
 
           item.addEventListener('click', () => {
-            window.BTW.Audio.uiClick();
-            this.selectedStatUpgradeKey = (this.selectedStatUpgradeKey === uDef.key) ? null : uDef.key;
-            this.renderHangarUI();
+            if (!isUnlocked || maxed || !canAfford) return;
+            this.buyTankStatUpgrade(def.id, uDef.key);
           });
-
-          const upBtn = item.querySelector('button');
-          if (upBtn) {
-            upBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              this.buyTankStatUpgrade(def.id, uDef.key);
-            });
-          }
           upListEl.appendChild(item);
         }
-        renderSidePanel();
       } else {
         const sp = document.getElementById('tp-upgrade-side-panel');
         if (sp) sp.style.display = 'none';
@@ -4829,6 +4959,91 @@ window.BTW = window.BTW || {};
       return Number(this.saveData.aiTankUseKills[tankId]) || 0;
     },
 
+    getAiTankStatsRecord(tankId) {
+      if (!this.saveData) return {};
+      if (!this.saveData.aiTankStats || typeof this.saveData.aiTankStats !== 'object') {
+        this.saveData.aiTankStats = {};
+      }
+      if (!this.saveData.aiTankStats[tankId]) {
+        this.saveData.aiTankStats[tankId] = {
+          damageDealt: 0,
+          kills: this.getAiTankUseKills(tankId) || 0,
+          damageTaken: 0,
+          distanceDriven: 0,
+          shotsHit: 0,
+          critsLanded: 0,
+          damageReduced: 0,
+          shotsReflected: 0
+        };
+      }
+      return this.saveData.aiTankStats[tankId];
+    },
+
+    getAiTankMasteryTier(val, thresholds) {
+      const list = Array.isArray(thresholds) ? thresholds : [10, 25, 50, 90, 150];
+      let tier = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (val >= list[i]) tier = i + 1;
+      }
+      const maxed = tier >= list.length;
+      const prevThreshold = tier > 0 ? list[tier - 1] : 0;
+      const nextThreshold = maxed ? list[list.length - 1] : list[tier];
+      const span = Math.max(1, nextThreshold - prevThreshold);
+      const pct = maxed ? 100 : Math.max(0, Math.min(100, Math.round(((val - prevThreshold) / span) * 100)));
+      return { tier, current: val, prevThreshold, nextThreshold, pct, maxed };
+    },
+
+    getAiTankMasteryBonuses(tankId) {
+      const out = {
+        damageMult: 1.0,
+        fireRateMult: 1.0,
+        hpMult: 1.0,
+        speedMult: 1.0,
+        shotSpeedMult: 1.0,
+        critChanceAdd: 0,
+        critDamageAdd: 0,
+        damageReductionAdd: 0,
+        reflectionChanceAdd: 0
+      };
+      const defs = (window.BTW.Data && window.BTW.Data.AI_TANK_MASTERY_UPGRADES) || [];
+      const rec = this.getAiTankStatsRecord(tankId);
+      for (const m of defs) {
+        const val = Number(rec[m.statKey]) || 0;
+        const { tier } = this.getAiTankMasteryTier(val, m.thresholds);
+        if (tier <= 0) continue;
+        if (m.upgradeStat === 'damageMult') out.damageMult += tier * m.perTier;
+        else if (m.upgradeStat === 'fireRateMult') out.fireRateMult += tier * m.perTier;
+        else if (m.upgradeStat === 'hpMult') out.hpMult += tier * m.perTier;
+        else if (m.upgradeStat === 'speedMult') out.speedMult += tier * m.perTier;
+        else if (m.upgradeStat === 'shotSpeedMult') out.shotSpeedMult += tier * m.perTier;
+        else if (m.upgradeStat === 'critMult') {
+          out.critChanceAdd += tier * 0.02;
+          out.critDamageAdd += tier * 0.15;
+        } else if (m.upgradeStat === 'damageReduction') out.damageReductionAdd += tier * m.perTier;
+        else if (m.upgradeStat === 'reflectionChance') out.reflectionChanceAdd += tier * m.perTier;
+      }
+      return out;
+    },
+
+    recordAiTankStat(statKey, amount = 1, shouldSave = false) {
+      if (!this.saveData || !this.sim || this.sim.isSimulator) return;
+      const p = this.sim.player;
+      if (!p || !p.def || !p.def.unlockKills) return;
+      const add = Math.round(Number(amount) || 0);
+      if (add <= 0) return;
+      const rec = this.getAiTankStatsRecord(p.def.id);
+      rec[statKey] = (Number(rec[statKey]) || 0) + add;
+      if (shouldSave) {
+        this.save();
+      } else {
+        const now = Date.now();
+        if (!this._lastAiStatSaveMs || now - this._lastAiStatSaveMs > 4000) {
+          this._lastAiStatSaveMs = now;
+          this.save();
+        }
+      }
+    },
+
     getAiTankKills(def) {
       if (!def || !Array.isArray(def.unlockEnemyCodes) || def.unlockEnemyCodes.length === 0) return 0;
       const killLog = (this.saveData && this.saveData.enemyKillLog) || {};
@@ -4904,6 +5119,8 @@ window.BTW = window.BTW || {};
           this.saveData.aiTankUseKills = {};
         }
         this.saveData.aiTankUseKills[pid] = (this.saveData.aiTankUseKills[pid] || 0) + 1;
+        const rec = this.getAiTankStatsRecord(pid);
+        rec.kills = (Number(rec.kills) || 0) + 1;
       }
       this.save();
       if (this.sim && this.sim.trialTank) {

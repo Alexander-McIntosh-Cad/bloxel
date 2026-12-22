@@ -165,12 +165,33 @@
 
       <!-- Main Stage: Left Tank Showcase (Name & 3D Model) + Right Upgrades Panel -->
       <div class="tp-main-stage">
-        <!-- Left: Selected Tank Header, Specs, and Unlock/Assemble Button -->
+        <!-- Left: Selected Tank Header, Specs, Tech Tree & Equipped List, and Unlock/Assemble Button -->
         <div class="tp-showcase-panel">
           <div class="tp-tank-info-card">
             <div id="preview-tank-name" class="tp-tank-name">M1 ROOKIE</div>
             <div id="preview-tank-sub" class="tp-tank-sub">STANDARD CANNON</div>
             <div id="preview-tank-specs" class="tp-tank-specs"></div>
+          </div>
+
+          <div id="tp-left-tech-panel" class="tp-left-tech-panel" style="display:none;">
+            <button id="btn-open-tech-tree" class="btn btn-sm btn-blue tt-open-btn" title="Open Visual Tech Tree" aria-label="Open Visual Tech Tree">
+              <svg class="tt-open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="5" cy="12" r="2.5"></circle>
+                <circle cx="19" cy="6" r="2.5"></circle>
+                <circle cx="19" cy="12" r="2.5"></circle>
+                <circle cx="19" cy="18" r="2.5"></circle>
+                <path d="M7.5 12h4"></path>
+                <path d="M11.5 6v12"></path>
+                <path d="M11.5 6h5"></path>
+                <path d="M11.5 12h5"></path>
+                <path d="M11.5 18h5"></path>
+              </svg>
+              <span class="tt-open-label">TECH TREE</span>
+            </button>
+            <div class="tp-equipped-dropdown">
+              <div class="tp-equipped-header">EQUIPPED PARTS</div>
+              <div id="tp-equipped-list" class="tp-equipped-list"></div>
+            </div>
           </div>
 
           <div class="tp-tank-actions">
@@ -193,19 +214,6 @@
           <div id="tp-upgrade-side-panel" class="tp-upgrade-side-panel" style="display:none;"></div>
           <div class="tp-upgrades-header">
             <div class="tp-upgrades-title" style="margin-bottom:0;">UPGRADES</div>
-            <button id="btn-open-tech-tree" class="btn btn-sm btn-blue tt-open-btn" title="Open Visual Tech Tree" aria-label="Open Visual Tech Tree">
-              <svg class="tt-open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="5" cy="12" r="2.5"></circle>
-                <circle cx="19" cy="6" r="2.5"></circle>
-                <circle cx="19" cy="12" r="2.5"></circle>
-                <circle cx="19" cy="18" r="2.5"></circle>
-                <path d="M7.5 12h4"></path>
-                <path d="M11.5 6v12"></path>
-                <path d="M11.5 6h5"></path>
-                <path d="M11.5 12h5"></path>
-                <path d="M11.5 18h5"></path>
-              </svg>
-            </button>
           </div>
           
           <div class="tp-upgrades-card-box">

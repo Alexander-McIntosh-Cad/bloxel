@@ -849,6 +849,7 @@ window.BTW = window.BTW || {};
         spawnTokens: 0,
         def: stats.def,
         equippedParts: stats.parts,
+        specialUpgradeId: stats.specialUpgradeActive || null,
         x,
         z,
         vx: 0,
@@ -3976,6 +3977,7 @@ window.BTW = window.BTW || {};
       if (shooterTank && shooterTank.potionWeakenTimer > 0 && !(hitOpts && hitOpts.isSelfRecoil)) {
         dmg = +(dmg * 0.50).toFixed(2);
       }
+      const preMitigationDmg = dmg;
       if (tank.inCoverBuff && !(hitOpts && hitOpts.isSelfRecoil)) {
         dmg = +(dmg * 0.45).toFixed(2);
       }
@@ -3987,14 +3989,25 @@ window.BTW = window.BTW || {};
       if (hitOpts && hitOpts.isBallistic && tank.effects && tank.effects.has('Top Plating')) {
         dmg = +(dmg * 0.25).toFixed(2);
       }
+      let mitigatedDmg = Math.max(0, preMitigationDmg - dmg);
       tank.regenOutOfCombatTimer = 0;
       if (tank.overage > 0) {
         const absorbed = Math.min(tank.overage, dmg);
+        mitigatedDmg += absorbed;
         tank.overage = +(tank.overage - absorbed).toFixed(4);
         const rem = dmg - absorbed;
         if (rem > 0) tank.hp = Math.max(0, +(tank.hp - rem).toFixed(4));
       } else {
         tank.hp = Math.max(0, +(tank.hp - dmg).toFixed(4));
+      }
+      if (!this.isSimulator && this.game && typeof this.game.recordAiTankStat === 'function') {
+        if (tank.isPlayer) {
+          if (dmg >= 1) this.game.recordAiTankStat('damageTaken', dmg);
+          if (mitigatedDmg >= 0.5) this.game.recordAiTankStat('damageReduced', Math.max(1, Math.round(mitigatedDmg)));
+        }
+        if (shooterTank && shooterTank.isPlayer && shooterTank !== tank && !tank.isPlayer && !tank.isTeammate && !tank.isAlly) {
+          if (dmg >= 1) this.game.recordAiTankStat('damageDealt', dmg);
+        }
       }
       if (tank.hp <= 0.0001) tank.hp = 0;
       tank.flash = 0.11;
@@ -6155,7 +6168,18 @@ window.BTW = window.BTW || {};
         if (!p.downed) {
           const teamSpd = this.getTeamBuff ? this.getTeamBuff(p, 'speedMult') : 1.0;
           const effSpeed = p.speed * (p.speedBoostTimer > 0 ? 1.4 : 1.0) * (p.netSlowTimer > 0 ? 0.35 : 1.0) * teamSpd * (p.effectSpeedMult || 1.0);
+          const prevPX = p.x;
+          const prevPZ = p.z;
           this.moveTank(p, input.moveX * effSpeed, input.moveZ * effSpeed, dt);
+          const movedDist = Math.hypot(p.x - prevPX, p.z - prevPZ);
+          if (movedDist > 0.001 && !this.isSimulator && this.game && typeof this.game.recordAiTankStat === 'function') {
+            p._aiDistAcc = (p._aiDistAcc || 0) + movedDist;
+            if (p._aiDistAcc >= 1.0) {
+              const whole = Math.floor(p._aiDistAcc);
+              p._aiDistAcc -= whole;
+              this.game.recordAiTankStat('distanceDriven', whole);
+            }
+          }
 
           if (isTankFixedHull(p)) {
             p.turretAngle = p.bodyAngle;
@@ -6254,7 +6278,8 @@ window.BTW = window.BTW || {};
               p.lastFireCooldown = p.fireCooldown;
             }
           } else if (wType === 'sniper_rifle') {
-            const inCov = this.isTankInCover(p);
+            const hasOpenLock = !!(p.specialUpgradeId === 'sniper_open_lock' || (p.effects && p.effects.has('Exposed Lock-On')));
+            const inCov = this.isTankInCover(p) || hasOpenLock;
             const targetPool = this.isDuel
               ? Array.from((this.remotePlayers || new Map()).values()).filter((t) => t && !t.dead && !t.downed)
               : (this.enemies || []).filter((t) => t && !t.dead);
@@ -8390,6 +8415,9 @@ window.BTW = window.BTW || {};
                       this.addParticles(b.x, 0.45, b.z, 6, '#ffd700', 4.0, 0.08, 9, 0.9);
                     }
                     this.addTextPopup(t.x, t.z, 'REFLECT!', '#33ccff');
+                    if (t.isPlayer && !this.isSimulator && this.game && typeof this.game.recordAiTankStat === 'function') {
+                      this.game.recordAiTankStat('shotsReflected', 1, true);
+                    }
                     break;
                   }
                 }
@@ -8414,6 +8442,9 @@ window.BTW = window.BTW || {};
                   this.addParticles(b.x, 0.45, b.z, 6, '#33ccff', 4.0, 0.08, 9, 0.9);
                 }
                 this.addTextPopup(t.x, t.z, 'REFLECT!', '#33ccff');
+                if (t.isPlayer && !this.isSimulator && this.game && typeof this.game.recordAiTankStat === 'function') {
+                  this.game.recordAiTankStat('shotsReflected', 1, true);
+                }
                 break;
               }
 
@@ -8464,11 +8495,18 @@ window.BTW = window.BTW || {};
                 b.hitSet.clear();
                 b.hitSet.add(t);
                 this.addTextPopup(t.x, t.z, 'SIDE REFLECT!', '#33ccff');
+                if (t.isPlayer && !this.isSimulator && this.game && typeof this.game.recordAiTankStat === 'function') {
+                  this.game.recordAiTankStat('shotsReflected', 1, true);
+                }
                 break;
               }
 
               b.hitSet.add(t);
               b.hasHitAnyEnemy = true;
+              if (!this.isSimulator && b.shooterTank && b.shooterTank.isPlayer && t !== b.shooterTank && t.team !== b.shooterTank.team && this.game && typeof this.game.recordAiTankStat === 'function') {
+                this.game.recordAiTankStat('shotsHit', 1);
+                if (b.isCrit) this.game.recordAiTankStat('critsLanded', 1);
+              }
               if (b.shooterTank && b.shooterTank.effects && b.shooterTank.effects.has('Streak')) {
                 b.shooterTank.streakMisses = 0;
               }

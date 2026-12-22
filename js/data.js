@@ -287,6 +287,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 2.0,
       fireRateRating: 5,
       baseSpeed: 4.1,
+      specialUpgrade: { id: 'patrol_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
       desc: 'Captured AI Patrol Tank. Fast light reconnaissance chassis unlocked for purchase after destroying 500 Patrol Tanks and their variants.'
     },
     {
@@ -306,6 +307,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 2.75,
       fireRateRating: 7,
       baseSpeed: 3.75,
+      specialUpgrade: { id: 'raider_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
       desc: 'Captured AI Autocannon Raider. High-cadence suppressive fire unlocked for purchase after destroying 500 Autocannon Raiders and their variants.'
     },
     {
@@ -326,6 +328,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 1.48,
       fireRateRating: 4,
       baseSpeed: 3.65,
+      specialUpgrade: { id: 'ricochet_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
       desc: 'Captured AI Ricochet Striker. Fires wall-bouncing plasma bolts; unlocked for purchase after destroying 500 Ricochet Strikers and their variants.'
     },
     {
@@ -345,6 +348,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 1.25,
       fireRateRating: 3,
       baseSpeed: 3.1,
+      specialUpgrade: { id: 'bruiser_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
       desc: 'Captured AI Heavy Bruiser. Twin-barreled armored brawler unlocked for purchase after destroying 500 Heavy Bruisers and their variants.'
     },
     {
@@ -364,6 +368,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 1.11,
       fireRateRating: 3,
       baseSpeed: 3.35,
+      specialUpgrade: { id: 'missile_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
       desc: 'Captured AI Missile Carrier. Fires explosive rockets unlocked for purchase after destroying 500 Missile Carriers and their variants.'
     },
     {
@@ -383,6 +388,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 1.0,
       fireRateRating: 3,
       baseSpeed: 3.45,
+      specialUpgrade: { id: 'laser_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
       desc: 'Captured AI Laser Sentinel. Fires instant high-precision beams; unlocked for purchase after destroying 500 Laser Sentinels and their variants.'
     },
     {
@@ -403,6 +409,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 1.6,
       fireRateRating: 4,
       baseSpeed: 3.85,
+      specialUpgrade: { id: 'commando_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
       desc: 'Captured AI Elite Commando. Spec-ops twin-cannon hunter unlocked for purchase after destroying 500 Elite Commandos and their variants.'
     },
     {
@@ -422,6 +429,7 @@ window.BTW = window.BTW || {};
       baseFireRate: 1.75,
       fireRateRating: 3,
       baseSpeed: 3.45,
+      specialUpgrade: { id: 'sniper_open_lock', name: 'Exposed Lock-On', reqKills: 25, desc: '15-shot rapid lock-on volley (2.5/s) also activates while out of cover.' },
       desc: 'Captured AI Sniper Tank. Hold fire 3s to lock on (cannot target enemies in cover) and fire a hyper-fast shot. In cover, fires 2.5/sec for 15 guaranteed shots (max 2 target switches before relocking, 60 base dmg). Unlocked at 500 Sniper kills.'
     },
     // ==========================================
@@ -4213,6 +4221,131 @@ window.BTW = window.BTW || {};
       ]
     },
     {
+      id: 'sim_compound',
+      name: 'Blackwater Compound',
+      biome: 'city',
+      desc: 'Large 47x31 multi-room CQB compound with interconnected barracks, guardhouses, central atrium, and dual-entry breachable rooms.',
+      spawns: [[2.5, 15.5], [2.5, 13.5], [2.5, 17.5], [4.5, 5.5], [4.5, 25.5], [6.5, 15.5]],
+      enemySpawns: [[44.5, 15.5], [44.5, 13.5], [44.5, 17.5], [42.5, 5.5], [42.5, 25.5], [40.5, 15.5]],
+      map: [
+        '###############################################',
+        '#.......#...........#.....#...........#.......#',
+        '#..C.C..#...#...#...=.....=...#...#...#..C.C..#',
+        '#.......=...#...#.............#...#...=.......#',
+        '#..###..#...........###.###...........#..###..#',
+        '#.......#...C...C...#.....#...C...C...#.......#',
+        '###..####...........#..X..#...........####..###',
+        '#.......#..###.###..=.....=..###.###..#.......#',
+        '#..X....#..#.....#...........#.....#..#....X..#',
+        '#.......=..#..C..#...........#..C..#..=.......#',
+        '#..###..#..#.....=...........=.....#..#..###..#',
+        '#.......#..###.###..###.###..###.###..#.......#',
+        '####..###...........#.....#...........###..####',
+        '#.......=...........=..C..=...........=.......#',
+        '#..C....#...#...#...#.....#...#...#...#....C..#',
+        '#.......#...#...#.............#...#...#.......#',
+        '#..C....#...#...#...#.....#...#...#...#....C..#',
+        '#.......=...........=..C..=...........=.......#',
+        '####..###...........#.....#...........###..####',
+        '#.......#..###.###..###.###..###.###..#.......#',
+        '#..###..#..#.....=...........=.....#..#..###..#',
+        '#.......=..#..C..#...........#..C..#..=.......#',
+        '#..X....#..#.....#...........#.....#..#....X..#',
+        '#.......#..###.###..=.....=..###.###..#.......#',
+        '###..####...........#..X..#...........####..###',
+        '#.......#...C...C...#.....#...C...C...#.......#',
+        '#..###..#...........###.###...........#..###..#',
+        '#.......=...#...#.............#...#...=.......#',
+        '#..C.C..#...#...#...=.....=...#...#...#..C.C..#',
+        '#.......#...........#.....#...........#.......#',
+        '###############################################'
+      ]
+    },
+    {
+      id: 'sim_facility',
+      name: 'Sector-9 Facility',
+      biome: 'ice',
+      desc: 'Large 49x31 tactical research facility with lab wings, security checkpoints, server rooms, and a pillared reactor hall.',
+      spawns: [[2.5, 15.5], [3.5, 7.5], [3.5, 23.5], [5.5, 15.5], [2.5, 11.5], [2.5, 19.5]],
+      enemySpawns: [[46.5, 15.5], [45.5, 7.5], [45.5, 23.5], [43.5, 15.5], [46.5, 11.5], [46.5, 19.5]],
+      map: [
+        '#################################################',
+        '#.........#.........#.......#.........#.........#',
+        '#..##.##..#...C.C...#.......#...C.C...#..##.##..#',
+        '#..#...#..=.........=.......=.........=..#...#..#',
+        '#.........#.........#..#.#..#.........#.........#',
+        '####..#####..#####..#.......#..#####..#####..####',
+        '#.........#..#...#..=.......=..#...#..#.........#',
+        '#...C.X...=..#...#.............#...#..=..X.C....#',
+        '#.........#..#...#..###...###..#...#..#.........#',
+        '###..######..##.##..#.......#..##.##..######..###',
+        '#.........#.........#..C.C..#.........#.........#',
+        '#..##.##..#.........=.......=.........#..##.##..#',
+        '#..#...#..=..#...#..#.......#..#...#..=..#...#..#',
+        '#.........#..#...#.............#...#..#.........#',
+        '####..#####.........#...X...#.........#####..####',
+        '#.........=.........=.......=.........=.........#',
+        '####..#####.........#...X...#.........#####..####',
+        '#.........#..#...#.............#...#..#.........#',
+        '#..#...#..=..#...#..#.......#..#...#..=..#...#..#',
+        '#..##.##..#.........=.......=.........#..##.##..#',
+        '#.........#.........#..C.C..#.........#.........#',
+        '###..######..##.##..#.......#..##.##..######..###',
+        '#.........#..#...#..###...###..#...#..#.........#',
+        '#...C.X...=..#...#.............#...#..=..X.C....#',
+        '#.........#..#...#..=.......=..#...#..#.........#',
+        '####..#####..#####..#.......#..#####..#####..####',
+        '#.........#.........#..#.#..#.........#.........#',
+        '#..#...#..=.........=.......=.........=..#...#..#',
+        '#..##.##..#...C.C...#.......#...C.C...#..##.##..#',
+        '#.........#.........#.......#.........#.........#',
+        '#################################################'
+      ]
+    },
+    {
+      id: 'sim_bunker_complex',
+      name: 'Citadel Interior',
+      biome: 'city',
+      desc: 'Colossal 51x33 underground command complex with outer ring corridors, officer quarters, vaults, and a central war room.',
+      spawns: [[2.5, 16.5], [2.5, 14.5], [2.5, 18.5], [4.5, 6.5], [4.5, 26.5], [7.5, 16.5]],
+      enemySpawns: [[48.5, 16.5], [48.5, 14.5], [48.5, 18.5], [46.5, 6.5], [46.5, 26.5], [43.5, 16.5]],
+      map: [
+        '###################################################',
+        '#.......#.........#.............#.........#.......#',
+        '#..C.C..#...#.#...#...##...##...#...#.#...#..C.C..#',
+        '#.......=.........=.............=.........=.......#',
+        '#..###..#...#.#...#...#..C..#...#...#.#...#..###..#',
+        '#.......#.........#.............#.........#.......#',
+        '###..####..#####..####..===..####..#####..####..###',
+        '#.......#..#...#..........#..........#...#..#.....#',
+        '#..X....=..#...=..........#..........=...#..=...X.#',
+        '#.......#..#...#..###...........###..#...#..#.....#',
+        '#..###..#..##.##..#...............#..##.##..#.##..#',
+        '#.......#.........#...C.......C...#.........#.....#',
+        '####..###...###...=...............=...###...###.###',
+        '#.......#...#.#...#...............#...#.#...#.....#',
+        '#..C....=...#.#...#.....#...#.....#...#.#...=..C..#',
+        '#.......#.........=.....#...#.....=.........#.....#',
+        '#.......#...#.#...#.......X.......#...#.#...#.....#',
+        '#.......#.........=.....#...#.....=.........#.....#',
+        '#..C....=...#.#...#.....#...#.....#...#.#...=..C..#',
+        '#.......#...#.#...#...............#...#.#...#.....#',
+        '####..###...###...=...............=...###...###.###',
+        '#.......#.........#...C.......C...#.........#.....#',
+        '#..###..#..##.##..#...............#..##.##..#.##..#',
+        '#.......#..#...#..###...........###..#...#..#.....#',
+        '#..X....=..#...=..........#..........=...#..=...X.#',
+        '#.......#..#...#..........#..........#...#..#.....#',
+        '###..####..#####..####..===..####..#####..####..###',
+        '#.......#.........#.............#.........#.......#',
+        '#..###..#...#.#...#...#..C..#...#...#.#...#..###..#',
+        '#.......=.........=.............=.........=.......#',
+        '#..C.C..#...#.#...#...##...##...#...#.#...#..C.C..#',
+        '#.......#.........#.............#.........#.......#',
+        '###################################################'
+      ]
+    },
+    {
       id: 'iron_catacombs',
       name: 'Iron Catacombs',
       biome: 'city',
@@ -5612,6 +5745,105 @@ window.BTW = window.BTW || {};
     }
   ];
 
+  const AI_TANK_MASTERY_UPGRADES = [
+    {
+      statKey: 'damageDealt',
+      name: 'Heavy Ordnance',
+      statLabel: 'Damage Dealt',
+      upgradeStat: 'damageMult',
+      upgradeLabel: 'Damage',
+      thresholds: [600, 1800, 4000, 7500, 12500],
+      perTier: 0.08,
+      color: '#ef4444',
+      formatBonus: (tier) => `+${tier * 8}% DMG`,
+      formatStep: () => '+8% DMG'
+    },
+    {
+      statKey: 'kills',
+      name: 'Combat Cadence',
+      statLabel: 'Enemy Kills',
+      upgradeStat: 'fireRateMult',
+      upgradeLabel: 'Fire Rate',
+      thresholds: [10, 25, 50, 90, 150],
+      perTier: 0.07,
+      color: '#f97316',
+      formatBonus: (tier) => `+${tier * 7}% ROF`,
+      formatStep: () => '+7% ROF'
+    },
+    {
+      statKey: 'damageTaken',
+      name: 'Battle-Hardened Hull',
+      statLabel: 'Damage Absorbed',
+      upgradeStat: 'hpMult',
+      upgradeLabel: 'Max HP',
+      thresholds: [300, 900, 2000, 3800, 6500],
+      perTier: 0.10,
+      color: '#22c55e',
+      formatBonus: (tier) => `+${tier * 10}% HP`,
+      formatStep: () => '+10% HP'
+    },
+    {
+      statKey: 'distanceDriven',
+      name: 'Field Mobility',
+      statLabel: 'Blocks Driven',
+      upgradeStat: 'speedMult',
+      upgradeLabel: 'Move Speed',
+      thresholds: [150, 450, 1000, 2000, 3500],
+      perTier: 0.05,
+      color: '#38bdf8',
+      formatBonus: (tier) => `+${tier * 5}% SPD`,
+      formatStep: () => '+5% SPD'
+    },
+    {
+      statKey: 'shotsHit',
+      name: 'High-Velocity Propellant',
+      statLabel: 'Shots Hit',
+      upgradeStat: 'shotSpeedMult',
+      upgradeLabel: 'Shot Speed',
+      thresholds: [35, 100, 220, 420, 700],
+      perTier: 0.08,
+      color: '#a855f7',
+      formatBonus: (tier) => `+${tier * 8}% VEL`,
+      formatStep: () => '+8% VEL'
+    },
+    {
+      statKey: 'critsLanded',
+      name: 'Precision Optics',
+      statLabel: 'Critical Hits',
+      upgradeStat: 'critMult',
+      upgradeLabel: 'Crit Chance & Dmg',
+      thresholds: [5, 15, 35, 65, 110],
+      perTier: 0.25,
+      color: '#facc15',
+      formatBonus: (tier) => `+${tier * 2}% CH / +${tier * 15}% CD`,
+      formatStep: () => '+2% CH / +15% CD'
+    },
+    {
+      statKey: 'damageReduced',
+      name: 'Composite Mitigation',
+      statLabel: 'Damage Reduced',
+      upgradeStat: 'damageReduction',
+      upgradeLabel: 'Damage Reduction',
+      thresholds: [50, 150, 350, 700, 1200],
+      perTier: 0.025,
+      color: '#14b8a6',
+      formatBonus: (tier) => `+${+(tier * 2.5).toFixed(1)}% DR`,
+      formatStep: () => '+2.5% DR'
+    },
+    {
+      statKey: 'shotsReflected',
+      name: 'Angled Deflector',
+      statLabel: 'Shots Reflected',
+      upgradeStat: 'reflectionChance',
+      upgradeLabel: 'Reflect Chance',
+      thresholds: [3, 8, 16, 28, 45],
+      perTier: 0.025,
+      color: '#60a5fa',
+      formatBonus: (tier) => `+${+(tier * 2.5).toFixed(1)}% REFL`,
+      formatStep: () => '+2.5% REFL'
+    }
+  ];
+
   // =========================================================================
   // CAMPAIGN II: TACTICAL STEALTH OPS (Unlocked after clearing Campaign I)
   // =========================================================================
@@ -6103,6 +6335,7 @@ window.BTW = window.BTW || {};
     getDefaultPartsForTank,
     SHEET_TEST_CONFIG,
     TANK_STAT_UPGRADES,
+    AI_TANK_MASTERY_UPGRADES,
     isTankAvailable,
     TEAM_UPGRADES
   };

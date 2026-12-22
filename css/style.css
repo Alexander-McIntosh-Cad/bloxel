@@ -4714,6 +4714,11 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
 }
 
 /* Left: Tank Info Card & Action Button */
+.tp-main-stage {
+  position: relative;
+  overflow: visible;
+}
+
 .tp-showcase-panel {
   display: flex;
   flex-direction: column;
@@ -4721,6 +4726,131 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
   pointer-events: none;
   flex: 1;
   min-width: 0;
+}
+
+.tp-tank-info-card.top-center {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, 31vw);
+  max-width: 31vw;
+  max-height: 25vh;
+  text-align: center;
+  z-index: 16;
+  padding: 6px 10px;
+}
+
+.tp-tank-info-card.top-center .tp-tank-name {
+  font-size: 12.5px;
+}
+
+.tp-tank-info-card.top-center .tp-tank-specs {
+  font-size: 10px;
+  line-height: 1.35;
+  margin-top: 5px;
+}
+
+.tp-left-tech-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 285px;
+  max-width: 32vw;
+  pointer-events: auto;
+  z-index: 16;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+}
+
+.tp-equipped-dropdown {
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #2d4263;
+  border-top: none;
+  overflow: hidden;
+}
+
+.tp-equipped-header {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  letter-spacing: 0.7px;
+  color: #94a3b8;
+  padding: 6px 10px 5px;
+  background: rgba(22, 33, 52, 0.75);
+  border-bottom: 1px solid #2d4263;
+}
+
+.tp-equipped-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.tp-equipped-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 9px 11px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.65);
+  color: #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.tp-equipped-item:last-child {
+  border-bottom: none;
+}
+
+.tp-equipped-item:hover {
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.tp-equipped-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tp-equipped-slot {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 7.5px;
+  color: #ffd54f;
+  flex-shrink: 0;
+}
+
+.tp-equipped-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tp-equipped-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  text-align: right;
+  gap: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #7dd3fc;
+  flex-shrink: 0;
+  line-height: 1.25;
 }
 
 .tp-tank-info-card {
@@ -4803,6 +4933,16 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
   max-width: 44vw;
   flex-shrink: 0;
   overflow: visible;
+}
+
+.tp-upgrades-section.compact-upgrades {
+  width: 280px;
+  max-width: 34vw;
+}
+
+.tp-upgrades-section.compact-upgrades .tp-part-card {
+  padding: 7px 10px;
+  gap: 8px;
 }
 
 .tp-upgrades-title {
@@ -6603,20 +6743,30 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
 }
 
 .tt-open-btn {
-  min-width: 56px;
-  height: 36px;
-  padding: 6px 14px !important;
+  width: 100%;
+  min-width: 180px;
+  height: 68px;
+  padding: 10px 16px !important;
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   border-radius: 0 !important;
-  box-shadow: 0 2px 8px rgba(51, 153, 255, 0.35);
+  box-shadow: 0 4px 14px rgba(51, 153, 255, 0.4);
 }
 
 .tt-open-icon {
-  width: 22px;
-  height: 22px;
+  width: 36px;
+  height: 36px;
   display: block;
+  flex-shrink: 0;
+}
+
+.tt-open-label {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  color: #ffffff;
 }
 
 #modal-tech-tree {
