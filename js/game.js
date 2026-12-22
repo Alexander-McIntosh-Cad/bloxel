@@ -1554,6 +1554,27 @@ window.BTW = window.BTW || {};
         });
       }
 
+      const btnSurvTrials = document.getElementById('btn-survival-trials');
+      if (btnSurvTrials) {
+        btnSurvTrials.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          const survModal = document.getElementById('modal-survival-select');
+          if (survModal) survModal.classList.remove('active');
+          this.openSurvivalTrialsModal();
+        });
+      }
+
+      const btnSurvTrialsBack = document.getElementById('btn-survival-trials-back');
+      if (btnSurvTrialsBack) {
+        btnSurvTrialsBack.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          const tModal = document.getElementById('modal-survival-trials');
+          if (tModal) tModal.classList.remove('active');
+          const survModal = document.getElementById('modal-survival-select');
+          if (survModal) survModal.classList.add('active');
+        });
+      }
+
       const btnSurvBack = document.getElementById('btn-survival-select-back');
       if (btnSurvBack) {
         btnSurvBack.addEventListener('click', () => {
@@ -4799,6 +4820,69 @@ window.BTW = window.BTW || {};
         }
       }
       this.save();
+      if (this.sim && this.sim.trialTank) {
+        this.updateHUD();
+      }
+    },
+
+    openSurvivalTrialsModal() {
+      const modal = document.getElementById('modal-survival-trials');
+      const grid = document.getElementById('survival-trials-grid');
+      if (!modal || !grid) return;
+
+      const aiTanks = ((window.BTW.Data && window.BTW.Data.TANKS) || []).filter(
+        (t) => t && t.unlockKills && Array.isArray(t.unlockEnemyCodes) && t.unlockEnemyCodes.length > 0
+      );
+      grid.innerHTML = '';
+
+      for (const t of aiTanks) {
+        const kills = this.getAiTankKills(t);
+        const req = t.unlockKills || 500;
+        const pct = Math.max(0, Math.min(100, Math.round((kills / req) * 100)));
+        const unlocked = this.isTankKillUnlocked(t);
+        const thumbUrl = this.getPlayerTankThumbnail(t);
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'map-card';
+        card.style.cssText = 'display:flex; flex-direction:column; align-items:stretch; gap:6px; padding:10px; text-align:left; cursor:pointer;';
+        card.innerHTML = `
+          <div style="display:flex; align-items:center; gap:8px;">
+            ${thumbUrl ? `<img src="${thumbUrl}" alt="${t.name}" style="width:38px; height:38px; object-fit:contain; background:#0f172a; border-radius:4px; border:1px solid #334155;">` : ''}
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:12.5px; font-weight:800; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t.name}</div>
+              <div style="font-size:10px; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t.weaponLabel || ''}</div>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:10.5px; font-weight:700; color:${unlocked ? '#4cd964' : '#ffd54f'};">
+            <span>${unlocked ? 'UNLOCKED' : `${kills} / ${req} KILLS`}</span>
+            <span>${pct}%</span>
+          </div>
+          <div style="width:100%; height:6px; background:#0f172a; border-radius:99px; overflow:hidden; border:1px solid #334155;">
+            <div style="width:${pct}%; height:100%; background:${unlocked ? '#4cd964' : '#ffd54f'};"></div>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          modal.classList.remove('active');
+          this.startTrialSurvival(t);
+        });
+        grid.appendChild(card);
+      }
+      modal.classList.add('active');
+    },
+
+    startTrialSurvival(tankDef) {
+      if (!tankDef || !Array.isArray(tankDef.unlockEnemyCodes) || tankDef.unlockEnemyCodes.length === 0) return;
+      const baseDef = (window.BTW.Data && window.BTW.Data.TRIAL_MAP_DEF)
+        || (window.BTW.Data && window.BTW.Data.SURVIVAL_MAP_DEF)
+        || { enemySpawns: window.BTW.Data.SURVIVAL_ENEMY_SPAWNS };
+      const trialDef = {
+        ...baseDef,
+        trialEnemyCode: tankDef.unlockEnemyCodes[0],
+        trialTank: tankDef
+      };
+      this.startSurvival(trialDef, false, !!this.survivalFogEnabled);
     },
 
     getPlayerTankThumbnail(def) {
@@ -6862,10 +6946,29 @@ window.BTW = window.BTW || {};
         teamBadge.style.display = 'none';
       }
 
-      // Stealth & Generator Siege HUD Bar
+      // Stealth, Trial Unlock & Generator Siege HUD Bar
       const stealthBar = document.getElementById('hud-stealth-bar');
       if (stealthBar) {
-        if (this.sim.isGeneratorSiege) {
+        if (this.sim.trialTank) {
+          stealthBar.style.display = 'flex';
+          const t = this.sim.trialTank;
+          const kills = this.getAiTankKills(t);
+          const req = t.unlockKills || 500;
+          const pct = Math.max(0, Math.min(100, Math.round((kills / req) * 100)));
+          const unlocked = kills >= req;
+          const lbl = document.getElementById('hud-stealth-label');
+          const fill = document.getElementById('hud-stealth-fill');
+          if (lbl) {
+            lbl.textContent = unlocked
+              ? `TRIAL: ${t.name.toUpperCase()} — UNLOCKED! (${kills} KILLS)`
+              : `TRIAL: ${t.name.toUpperCase()} — ${kills} / ${req} KILLS (${pct}%)`;
+            lbl.style.color = unlocked ? '#4cd964' : '#ffd54f';
+          }
+          if (fill) {
+            fill.style.width = `${pct}%`;
+            fill.style.background = unlocked ? '#4cd964' : '#ffd54f';
+          }
+        } else if (this.sim.isGeneratorSiege) {
           stealthBar.style.display = 'flex';
           const pg = this.sim.playerGenerator;
           const hp = pg ? Math.max(0, Math.ceil(pg.hp)) : 0;

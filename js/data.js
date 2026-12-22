@@ -418,11 +418,11 @@ window.BTW = window.BTW || {};
       turretColor: '#34d399',
       useCamo: true,
       baseHp: 135,
-      baseDamage: 30,
-      baseFireRate: 0.5,
+      baseDamage: 60,
+      baseFireRate: 1.75,
       fireRateRating: 3,
       baseSpeed: 3.45,
-      desc: 'Captured AI Sniper Tank. Hold fire 3s to lock on (cannot target enemies in cover) and fire a hyper-fast shot. In cover, fires 1/sec for 10 guaranteed shots (max 2 target switches before relocking, 30 base dmg). Unlocked at 500 Sniper kills.'
+      desc: 'Captured AI Sniper Tank. Hold fire 3s to lock on (cannot target enemies in cover) and fire a hyper-fast shot. In cover, fires 2.5/sec for 15 guaranteed shots (max 2 target switches before relocking, 60 base dmg). Unlocked at 500 Sniper kills.'
     },
     // ==========================================
     // CAMPAIGN BOSS UNLOCK TANKS (Every 5 Worlds)
@@ -1470,8 +1470,8 @@ window.BTW = window.BTW || {};
       weaponType: 'sniper_rifle',
       useCamo: true,
       hp: 135,
-      damage: 30,
-      fireRate: 0.5,
+      damage: 60,
+      fireRate: 1.75,
       speed: 2.75,
       coins: 70,
       range: 18.0
@@ -1560,8 +1560,8 @@ window.BTW = window.BTW || {};
       weaponType: 'sniper_rifle',
       useCamo: true,
       hp: 135,
-      damage: 30,
-      fireRate: 0.5,
+      damage: 60,
+      fireRate: 1.75,
       speed: 2.75,
       coins: 70,
       range: 18.0
@@ -3514,6 +3514,43 @@ window.BTW = window.BTW || {};
     biome: 'city',
     map: SURVIVAL_MAP,
     enemySpawns: SURVIVAL_ENEMY_SPAWNS
+  };
+
+  const TRIAL_MAP = [
+    '#############################',
+    '#...........................#',
+    '#..C....===.......===....C..#',
+    '#......##...........##......#',
+    '#..==...................==..#',
+    '#........##.......##........#',
+    '#....X.................X....#',
+    '#........===.....===........#',
+    '#...........................#',
+    '#..==.........P.........==..#',
+    '#...........................#',
+    '#........===.....===........#',
+    '#....X.................X....#',
+    '#........##.......##........#',
+    '#..==...................==..#',
+    '#......##...........##......#',
+    '#..C....===.......===....C..#',
+    '#...........................#',
+    '#############################'
+  ];
+
+  const TRIAL_MAP_DEF = {
+    id: 'trial_arena',
+    name: 'Proving Grounds',
+    biome: 'cyber',
+    map: TRIAL_MAP,
+    enemySpawns: [
+      [2.5, 2.5],
+      [14.5, 2.5],
+      [26.5, 2.5],
+      [2.5, 16.5],
+      [14.5, 16.5],
+      [26.5, 16.5]
+    ]
   };
 
   const DUEL_MAP = [
@@ -6006,6 +6043,7 @@ window.BTW = window.BTW || {};
     SURVIVAL_MAP,
     SURVIVAL_ENEMY_SPAWNS,
     SURVIVAL_MAP_DEF,
+    TRIAL_MAP_DEF,
     DUEL_MAP,
     COOP_MAP,
     MP_MAPS,

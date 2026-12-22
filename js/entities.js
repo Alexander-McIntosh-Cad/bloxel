@@ -166,6 +166,8 @@ window.BTW = window.BTW || {};
       this.isStealthMission = !!(mapDef && mapDef.isStealthMission);
       this.stealthSpottedCount = 0;
       this.stealthReinforceCooldown = 0;
+      this.trialEnemyCode = (mapDef && mapDef.trialEnemyCode) || null;
+      this.trialTank = (mapDef && mapDef.trialTank) || null;
       this.isGeneratorSiege = !!(mapDef && mapDef.isGeneratorSiege);
       this.playerGenerator = null;
       this.generators = [];
@@ -9298,7 +9300,7 @@ window.BTW = window.BTW || {};
       const pool = w === 1 ? ['1', '2'] : w <= 3 ? ['1', '2', '3', '4'] : ['2', '3', '4', '5', '6', '8', '9'];
       const scaleMult = 1 + (w - 1) * 0.14;
 
-      if (w % 5 === 0) {
+      if (w % 5 === 0 && !this.trialEnemyCode) {
         // Boss every 5th wave! Spawn at the valid spawn point farthest from all alive players
         let bossSp = spawnPoints[0];
         const alivePlayers = [
@@ -9324,7 +9326,9 @@ window.BTW = window.BTW || {};
 
       for (let i = 0; i < count; i++) {
         const sp = spawnPoints[i % spawnPoints.length];
-        const code = (this.fogOfWar && (i === 0 || i % 4 === 0)) ? 'Q' : pool[Math.floor(Math.random() * pool.length)];
+        const code = this.trialEnemyCode
+          ? this.trialEnemyCode
+          : ((this.fogOfWar && (i === 0 || i % 4 === 0)) ? 'Q' : pool[Math.floor(Math.random() * pool.length)]);
         this.spawnEnemy(code, sp[0], sp[1], scaleMult);
         this.addParticles(sp[0], 0.5, sp[1], 10, '#33f0ff', 3.5, 0.14, 5, 0.9);
       }
