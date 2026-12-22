@@ -7580,9 +7580,16 @@ window.BTW = window.BTW || {};
       }
 
       // 1. Floor & Water Trenches & Map Blocks
+      const batchZoomFloor = !!(sim.isSpectator && zScale >= 2.2 && !sim.fogOfWar);
+      if (batchZoomFloor) {
+        const fw = (maxC - minC + 1);
+        const fh = (maxR - minR + 1);
+        R.drawQuad(minC + fw * 0.5, 0, minR + fh * 0.5, fw, fh, 0, floorA, '#d8e0eb');
+      }
       for (let r = minR; r <= maxR; r++) {
         for (let c = minC; c <= maxC; c++) {
           const tile = sim.grid[r][c];
+          if (batchZoomFloor && tile.type === 'empty') continue;
           const wx = c + 0.5;
           const wz = r + 0.5;
 
@@ -7600,7 +7607,9 @@ window.BTW = window.BTW || {};
             continue;
           }
 
-          R.drawQuad(wx, 0, wz, 1.0, 1.0, 0, (r + c) % 2 === 0 ? floorA : floorB, tileTint);
+          if (!batchZoomFloor) {
+            R.drawQuad(wx, 0, wz, 1.0, 1.0, 0, (r + c) % 2 === 0 ? floorA : floorB, tileTint);
+          }
 
           if (tile.type === 'steel') {
             R.drawBox(wx, 0.52, wz, 1.0, 1.04, 1.0, 0, steelTex, tileTint);

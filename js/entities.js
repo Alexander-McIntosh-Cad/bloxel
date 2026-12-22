@@ -2643,10 +2643,14 @@ window.BTW = window.BTW || {};
       }
 
       const isAllied = tank.team === 'player';
-      const playerIsRed = !!(this.player && !this.isSpectator && this.player.team === 'enemy');
-      const playerIsBlue = !!(this.player && !this.isSpectator && this.player.team !== 'enemy');
-      const alliesList = [...(playerIsBlue ? [this.player] : []), ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter((t) => t && !t.dead && !t.downed);
-      const enemyList = [...(playerIsRed ? [this.player] : []), ...(this.enemies || [])].filter((t) => t && !t.dead && !t.downed);
+      let alliesList = this._twAlliesList;
+      let enemyList = this._twEnemyList;
+      if (!alliesList || !enemyList) {
+        const playerIsRed = !!(this.player && !this.isSpectator && this.player.team === 'enemy');
+        const playerIsBlue = !!(this.player && !this.isSpectator && this.player.team !== 'enemy');
+        alliesList = [...(playerIsBlue ? [this.player] : []), ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter((t) => t && !t.dead && !t.downed);
+        enemyList = [...(playerIsRed ? [this.player] : []), ...(this.enemies || [])].filter((t) => t && !t.dead && !t.downed);
+      }
 
       const friends = isAllied ? alliesList : enemyList;
       const foes = isAllied ? enemyList : alliesList;
@@ -3574,6 +3578,7 @@ window.BTW = window.BTW || {};
 
     // Multi-source BFS from all alive, non-downed players/teammates so AI navigates toward the nearest active target
     computeBFS() {
+      if (this.isTerritory) return;
       const dist = Array.from({ length: this.rows }, () => new Int16Array(this.cols).fill(999));
       const sources = [];
       if (this.player && !this.player.dead && !this.player.downed && !(this.player.invisibleTimer > 0)) {
@@ -3713,6 +3718,7 @@ window.BTW = window.BTW || {};
 
     addParticles(x, y, z, count, colorHex, speed = 4.0, size = 0.14, gravity = 11.0, emissive = 0.0, isTracer = false) {
       if (this.isSimulator) return;
+      if (this.isTerritory && this.particles.length >= 280) return;
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
         const spd = (0.3 + Math.random() * 0.7) * speed;
@@ -5995,12 +6001,14 @@ window.BTW = window.BTW || {};
         for (let j = i + 1; j < list.length; j++) {
           const a = list[i];
           const b = list[j];
+          const minDist = a.radius + b.radius;
+          const dx = b.x - a.x;
+          if (dx > minDist || dx < -minDist) continue;
+          const dz = b.z - a.z;
+          if (dz > minDist || dz < -minDist) continue;
           const aIsScout = a.code === 'Q' || a.role === 'scout' || (a.def && a.def.role === 'scout');
           const bIsScout = b.code === 'Q' || b.role === 'scout' || (b.def && b.def.role === 'scout');
           if (aIsScout || bIsScout) continue; // Tanks can drive through scouts
-          const dx = b.x - a.x;
-          const dz = b.z - a.z;
-          const minDist = a.radius + b.radius;
           const d = Math.hypot(dx, dz);
           if (d > 0 && d < minDist) {
             const push = (minDist - d) * 0.5;
@@ -6028,6 +6036,8 @@ window.BTW = window.BTW || {};
     }
 
     update(dt, input) {
+      const _twStart = this.isTerritory ? performance.now() : 0;
+      let _twEnemiesMs = 0, _twAlliesMs = 0, _twColMs = 0, _twSpMs = 0;
       this.elapsed += dt;
       if (this.spawnGraceTimer > 0) this.spawnGraceTimer = Math.max(0, this.spawnGraceTimer - dt);
       if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.6);
@@ -6449,6 +6459,16 @@ window.BTW = window.BTW || {};
       }
 
       // 2. Update Enemies & Bosses
+      if (this.isTerritory) {
+        const playerIsRed = !!(this.player && !this.isSpectator && this.player.team === 'enemy');
+        const playerIsBlue = !!(this.player && !this.isSpectator && this.player.team !== 'enemy');
+        this._twAlliesList = [...(playerIsBlue ? [this.player] : []), ...(this.remotePlayers ? Array.from(this.remotePlayers.values()) : []), ...(this.allies || [])].filter((t) => t && !t.dead && !t.downed);
+        this._twEnemyList = [...(playerIsRed ? [this.player] : []), ...(this.enemies || [])].filter((t) => t && !t.dead && !t.downed);
+      } else {
+        this._twAlliesList = null;
+        this._twEnemyList = null;
+      }
+      const _tEn0 = this.isTerritory ? performance.now() : 0;
       for (const e of this.enemies) {
         if (e.dead) continue;
         if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
@@ -6519,8 +6539,10 @@ window.BTW = window.BTW || {};
         }
       }
       this.enemies = this.enemies.filter((e) => !e.dead);
+      if (this.isTerritory) _twEnemiesMs = performance.now() - _tEn0;
 
       // 2B. Update Allied AI Tanks (Territory War & Teammate Bots)
+      const _tAl0 = this.isTerritory ? performance.now() : 0;
       if (this.allies && this.allies.length > 0) {
         for (const ally of this.allies) {
           if (ally.dead) continue;
@@ -6551,8 +6573,11 @@ window.BTW = window.BTW || {};
         }
         this.allies = this.allies.filter((a) => !a.dead);
       }
+      if (this.isTerritory) _twAlliesMs = performance.now() - _tAl0;
 
+      const _tCol0 = this.isTerritory ? performance.now() : 0;
       this.resolveTankVsTank();
+      if (this.isTerritory) _twColMs = performance.now() - _tCol0;
 
       // Check if player returns to a base location to convert 5 spawn tokens into a teammate bot
       this.checkPlayerBaseTokens();
@@ -6565,6 +6590,7 @@ window.BTW = window.BTW || {};
       if (this.isGeneratorSiege) {
         this.updateGeneratorSiege(dt);
       } else if (this.isTerritory) {
+        const _tSp0 = performance.now();
         this.updateStrongpoints(dt);
         if (!this.isCoopGuest()) {
           this.territoryWaveTimer -= dt;
@@ -6574,6 +6600,7 @@ window.BTW = window.BTW || {};
             this.spawnTerritoryWave();
           }
         }
+        _twSpMs = performance.now() - _tSp0;
         // Territory War Player Respawn Countdown
         if (p && !this.isSpectator && p.dead && this.playerRespawnTimer > 0) {
           this.playerRespawnTimer -= dt;
@@ -6680,6 +6707,47 @@ window.BTW = window.BTW || {};
         tm.life -= dt;
       }
       this.treadMarks = this.treadMarks.filter((tm) => tm.life > 0);
+      if (this.isTerritory) {
+        const totalMs = performance.now() - _twStart;
+        const now = performance.now();
+        this._twLastStatAt = this._twLastStatAt || 0;
+        this._twPeakMs = Math.max(this._twPeakMs || 0, totalMs);
+        if (totalMs > 35 || (now - this._twLastStatAt) >= 2000) {
+          this._twLastStatAt = now;
+          const entry = {
+            t: +this.elapsed.toFixed(1),
+            totalMs: +totalMs.toFixed(1),
+            peakMs: +this._twPeakMs.toFixed(1),
+            enMs: +_twEnemiesMs.toFixed(1),
+            alMs: +_twAlliesMs.toFixed(1),
+            colMs: +_twColMs.toFixed(1),
+            spMs: +_twSpMs.toFixed(1),
+            en: this.enemies.length,
+            al: (this.allies || []).length,
+            bul: this.bullets.length,
+            cov: (this.coverSpots || []).length,
+            hex: (this.territoryHexes || []).length
+          };
+          if (typeof window !== 'undefined') {
+            if (!Array.isArray(window.BTW_TW_LOGS)) window.BTW_TW_LOGS = [];
+            window.BTW_TW_LOGS.push(entry);
+            if (window.BTW_TW_LOGS.length > 100) window.BTW_TW_LOGS.shift();
+          }
+          if (typeof document !== 'undefined') {
+            let el = document.getElementById('tw-perf-overlay');
+            if (!el) {
+              el = document.createElement('div');
+              el.id = 'tw-perf-overlay';
+              el.style.cssText = 'position:fixed;bottom:8px;left:8px;z-index:9999;background:rgba(0,0,0,0.75);color:#7dd3fc;font:11px monospace;padding:4px 8px;border-radius:4px;pointer-events:none;';
+              document.body.appendChild(el);
+            }
+            el.textContent = `TW t=${entry.t}s step=${entry.totalMs}ms (peak=${entry.peakMs}ms) [en=${entry.enMs} al=${entry.alMs} col=${entry.colMs} sp=${entry.spMs}] units=${entry.en}+${entry.al} bul=${entry.bul} cov=${entry.cov}`;
+          }
+          if (totalMs > 45) {
+            console.error('[TW-PERF SLOW]', JSON.stringify(entry));
+          }
+        }
+      }
     }
 
     updateTechEffects(p, dt) {
