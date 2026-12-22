@@ -3298,14 +3298,14 @@ window.BTW = window.BTW || {};
         if (shouldFire && aligned && !detonatorBusy) {
           if (wType === 'sniper_rifle') {
             if (tank.inCoverBuff) {
-              if (tank.sniperCoverShotsLeft === undefined) tank.sniperCoverShotsLeft = 10;
+              if (tank.sniperCoverShotsLeft === undefined) tank.sniperCoverShotsLeft = 15;
               if (tank.sniperCoverShotsLeft <= 0 && (tank.sniperCharge || 0) < 3.0) {
                 tank.sniperCharge = (tank.sniperCharge || 0) + dt * 1.5;
               } else if (tank.fireCooldown <= 0) {
-                if (tank.sniperCoverShotsLeft <= 0) tank.sniperCoverShotsLeft = 10;
+                if (tank.sniperCoverShotsLeft <= 0) tank.sniperCoverShotsLeft = 15;
                 tank.sniperCharge = 0;
                 tank.sniperCoverShotsLeft--;
-                tank.fireCooldown = tank.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+                tank.fireCooldown = tank.sniperCoverShotsLeft > 0 ? 0.4 : 3.0;
                 this.fireTankWeapon(tank, aimPos.x, aimPos.z, { sniperTarget: aimTarget });
               }
             } else if (tank.fireCooldown <= 0) {
@@ -6257,13 +6257,13 @@ window.BTW = window.BTW || {};
               }
             }
             if (inCov) {
-              if (p.sniperCoverShotsLeft === undefined) p.sniperCoverShotsLeft = 10;
+              if (p.sniperCoverShotsLeft === undefined) p.sniperCoverShotsLeft = 15;
               if (p.sniperCoverTimer === undefined) p.sniperCoverTimer = 0;
               if (p.sniperTargetSwitches === undefined) p.sniperTargetSwitches = 0;
               if (p.sniperCoverShotsLeft <= 0) {
                 p.sniperCoverTimer -= dt;
                 if (p.sniperCoverTimer <= 0) {
-                  p.sniperCoverShotsLeft = 10;
+                  p.sniperCoverShotsLeft = 15;
                   p.sniperCoverTimer = 0;
                   p.sniperTargetSwitches = 0;
                   p.sniperCoverTarget = null;
@@ -6308,7 +6308,7 @@ window.BTW = window.BTW || {};
                   this.fireTankWeapon(p, tx, tz, { slot: 'primary', sniperTarget: lockTarget });
                   this.emitFireNet(p, tx, tz, 'primary', null);
                   p.sniperCoverShotsLeft--;
-                  p.sniperCoverTimer = p.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+                  p.sniperCoverTimer = p.sniperCoverShotsLeft > 0 ? 0.4 : 3.0;
                   if (p.sniperCoverShotsLeft <= 0) {
                     p.sniperTargetSwitches = 0;
                     p.sniperCoverTarget = null;
@@ -6321,7 +6321,7 @@ window.BTW = window.BTW || {};
               }
               p.sniperCharge = 0;
             } else {
-              p.sniperCoverShotsLeft = 10;
+              p.sniperCoverShotsLeft = 15;
               p.sniperCoverTimer = 0;
               p.sniperTargetSwitches = 0;
               p.sniperCoverTarget = null;
@@ -7441,13 +7441,13 @@ window.BTW = window.BTW || {};
         const targetCovered = this.isTargetBehindCover(e, p);
         if (!targetCovered && dist <= e.range && aligned) {
           if (inCov) {
-            if (e.sniperCoverShotsLeft === undefined) e.sniperCoverShotsLeft = 10;
+            if (e.sniperCoverShotsLeft === undefined) e.sniperCoverShotsLeft = 15;
             if (e.sniperCoverShotsLeft <= 0) {
               e.fireCooldown = Math.max(e.fireCooldown, 3.0);
-              e.sniperCoverShotsLeft = 10;
+              e.sniperCoverShotsLeft = 15;
             } else if (e.fireCooldown <= 0) {
               e.sniperCoverShotsLeft--;
-              e.fireCooldown = e.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+              e.fireCooldown = e.sniperCoverShotsLeft > 0 ? 0.4 : 3.0;
               this.fireTankWeapon(e, p.x, p.z, { sniperTarget: p });
             }
           } else {

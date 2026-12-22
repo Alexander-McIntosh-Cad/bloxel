@@ -3882,11 +3882,11 @@ window.BTW = window.BTW || {};
     fireSimSniper(sim, tank, target, aimX, aimZ, dt) {
       const inCov = typeof sim.isTankInCover === 'function' ? sim.isTankInCover(tank) : false;
       if (inCov) {
-        if (tank.sniperCoverShotsLeft === undefined) tank.sniperCoverShotsLeft = 10;
+        if (tank.sniperCoverShotsLeft === undefined) tank.sniperCoverShotsLeft = 15;
         if (tank.sniperTargetSwitches === undefined) tank.sniperTargetSwitches = 0;
         if (tank.sniperCoverShotsLeft <= 0) {
           tank.fireCooldown = 3.0;
-          tank.sniperCoverShotsLeft = 10;
+          tank.sniperCoverShotsLeft = 15;
           tank.sniperTargetSwitches = 0;
           tank.sniperCoverTarget = null;
         } else {
@@ -3894,7 +3894,7 @@ window.BTW = window.BTW || {};
             tank.sniperTargetSwitches++;
             if (tank.sniperTargetSwitches > 2) {
               tank.fireCooldown = 3.0;
-              tank.sniperCoverShotsLeft = 10;
+              tank.sniperCoverShotsLeft = 15;
               tank.sniperTargetSwitches = 0;
               tank.sniperCoverTarget = null;
               return;
@@ -3902,7 +3902,7 @@ window.BTW = window.BTW || {};
           }
           tank.sniperCoverTarget = target || tank.sniperCoverTarget;
           tank.sniperCoverShotsLeft--;
-          tank.fireCooldown = tank.sniperCoverShotsLeft > 0 ? 1.0 : 3.0;
+          tank.fireCooldown = tank.sniperCoverShotsLeft > 0 ? 0.4 : 3.0;
           if (tank.sniperCoverShotsLeft <= 0) {
             tank.sniperTargetSwitches = 0;
             tank.sniperCoverTarget = null;
@@ -3910,7 +3910,7 @@ window.BTW = window.BTW || {};
           sim.fireTankWeapon(tank, aimX, aimZ, { slot: 'primary', sniperTarget: target });
         }
       } else {
-        tank.sniperCoverShotsLeft = 10;
+        tank.sniperCoverShotsLeft = 15;
         tank.sniperTargetSwitches = 0;
         tank.sniperCoverTarget = null;
         tank.sniperCharge = (tank.sniperCharge || 0) + dt;

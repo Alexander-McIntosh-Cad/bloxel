@@ -8332,10 +8332,7 @@ window.BTW = window.BTW || {};
           }
           if (started) {
             ctx.closePath();
-            ctx.strokeStyle = r.isII ? `rgba(103, 232, 249, ${(0.95 * alpha).toFixed(2)})` : `rgba(56, 189, 248, ${(0.90 * alpha).toFixed(2)})`;
-            ctx.lineWidth = r.isII ? 4.5 : 3.5;
-            ctx.stroke();
-            ctx.fillStyle = r.isII ? `rgba(103, 232, 249, ${(0.18 * alpha).toFixed(2)})` : `rgba(56, 189, 248, ${(0.14 * alpha).toFixed(2)})`;
+            ctx.fillStyle = r.isII ? `rgba(103, 232, 249, ${(0.09 * alpha).toFixed(2)})` : `rgba(56, 189, 248, ${(0.07 * alpha).toFixed(2)})`;
             ctx.fill();
           }
           ctx.restore();
