@@ -4728,10 +4728,16 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
   border: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  padding: 0;
+  padding: 10px 12px;
   pointer-events: auto;
-  width: fit-content;
-  max-width: 340px;
+  width: 310px;
+  max-width: 34vw;
+  max-height: 56vh;
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.84);
+  border: 2px solid #334155;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 .tp-tank-name {
@@ -4761,7 +4767,11 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
 }
 
 .tp-tank-specs {
-  display: none;
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #cbd5e1;
 }
 
 .tp-tank-actions {

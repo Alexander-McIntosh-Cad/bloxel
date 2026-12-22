@@ -3619,7 +3619,9 @@ window.BTW = window.BTW || {};
         } else if (def.weaponType === 'bulldozer_blade' || def.hullStyle === 'bulldozer') {
           modeLine = 'Industrial Dozer Hull • Articulated Front Plow (Click to Toggle UP/DOWN)';
         }
-        const detailLines = [];
+        const detailLines = [
+          `<div>Armor: <b>${fmtNum(stats.hp)} HP</b> • Speed: <b>${fmtNum(stats.speed)}</b></div>`
+        ];
         if (stats.secondaryDamage != null && stats.secondaryFireRate != null) {
           detailLines.push(`<div>Front MG: <b>${fmtNum(stats.damage)}</b> dmg @ <b>${rateOutOf10}/10</b> (${stats.fireRate}/s)</div>`);
           detailLines.push(`<div>Side Missiles: <b>${fmtNum(stats.secondaryDamage)}</b> dmg @ <b>${secRateOutOf10}/10</b> (${stats.secondaryFireRate}/s)${def.missileStagger ? `, staggered ${def.missileStagger}s` : ''}</div>`);
@@ -3642,37 +3644,70 @@ window.BTW = window.BTW || {};
           detailLines.push(`<div>Damage Reduction: <b>${Math.round(stats.damageReduction * 100)}%</b> • Reflect: <b>${Math.round(stats.reflectionChance * 100)}%</b></div>`);
         }
         const btnOpenTT = document.getElementById('btn-open-tech-tree');
-        if (btnOpenTT) btnOpenTT.style.display = def.unlockKills ? 'none' : '';
+        if (btnOpenTT) btnOpenTT.style.setProperty('display', def.unlockKills ? 'none' : 'inline-flex', 'important');
         if (def.unlockKills) {
+          const reqKills = def.unlockKills || 500;
+          const gotUnlockKills = this.getAiTankKills(def);
+          const unlockPct = Math.max(0, Math.min(100, Math.round((gotUnlockKills / reqKills) * 100)));
           const useKills = this.getAiTankUseKills(def.id);
-          const bonusPct = Math.min(100, useKills);
-          detailLines.push(`<div style="color:#ffd54f;">AI Kill Upgrade: <b>${useKills}</b> kills with tank (<b>+${bonusPct}%</b> HP/DMG/ROF, <b>+${(bonusPct * 0.5).toFixed(1)}%</b> SPD) • No Main Tech Tree</div>`);
+          const curCap = Math.min(100, useKills);
+          const nextCap = Math.min(100, useKills + 1);
+          const curCombatMult = 1 + curCap * 0.01;
+          const nextCombatMult = 1 + nextCap * 0.01;
+          const curSpdMult = 1 + curCap * 0.005;
+          const nextSpdMult = 1 + nextCap * 0.005;
+          const dHp = Math.round(stats.hp * (nextCombatMult / curCombatMult)) - stats.hp;
+          const dDmg = +(stats.damage * (nextCombatMult / curCombatMult) - stats.damage).toFixed(2);
+          const dRof = +(stats.fireRate * (nextCombatMult / curCombatMult) - stats.fireRate).toFixed(2);
+          const dSpd = +(stats.speed * (nextSpdMult / curSpdMult) - stats.speed).toFixed(2);
+          detailLines.push(
+            `<div style="margin-top:6px; padding-top:6px; border-top:1px solid #334155;">` +
+              `<div style="display:flex; justify-content:space-between; font-size:10.5px; font-weight:800; color:${isUnlocked ? '#4cd964' : '#ffd54f'};">` +
+                `<span>UNLOCK REQ</span><span>${gotUnlockKills} / ${reqKills} KILLS</span>` +
+              `</div>` +
+              `<div style="width:100%; height:5px; background:#0f172a; border-radius:4px; overflow:hidden; margin:3px 0 6px 0;">` +
+                `<div style="width:${unlockPct}%; height:100%; background:${isUnlocked ? '#4cd964' : '#ffd54f'};"></div>` +
+              `</div>` +
+              `<div style="font-size:10.5px; font-weight:800; color:#7dd3fc;">KILLS WITH TANK: ${useKills} (+${curCap}% STATS)</div>` +
+              (curCap < 100
+                ? `<div style="font-size:10px; color:#94a3b8; margin-top:2px;">Next Kill Delta: <b style="color:#4cd964;">+${Math.max(1, dHp)} HP</b> • <b style="color:#4cd964;">+${dDmg} DMG</b> • <b style="color:#4cd964;">+${dRof}/s</b> • <b style="color:#4cd964;">+${dSpd} SPD</b></div>`
+                : `<div style="font-size:10px; color:#4cd964; margin-top:2px;">MAX KILL UPGRADE REACHED (+100%)</div>`) +
+            `</div>`
+          );
         }
         specsEl.innerHTML = `<div class="spec-mode">${modeLine}</div>${detailLines.join('')}`;
-        if (def.unlockKills && isUnlocked) {
+        if (def.unlockKills) {
           const curVar = this.getSelectedAiVariant(def);
           const vKeys = ['stock', 'chobham', 'deflector', 'overbore', 'rotary', 'siege_bore', 'recon_optics', 'turbo_drive', 'regen_core'];
           const varWrap = document.createElement('div');
-          varWrap.className = 'ai-variant-bar';
-          varWrap.innerHTML = '<div class="ai-variant-title">AI VERSIONS (6 KILLS EACH TO UNLOCK)</div><div class="ai-variant-pills"></div>';
-          const pillsEl = varWrap.querySelector('.ai-variant-pills');
+          varWrap.style.cssText = 'margin-top:8px; padding-top:6px; border-top:1px solid #334155;';
+          varWrap.innerHTML = '<div style="font-size:10px; font-weight:800; color:#ffd54f; margin-bottom:5px; letter-spacing:0.5px;">AI VARIANTS (6 KILLS EACH)</div><div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;"></div>';
+          const gridEl = varWrap.querySelector('div:last-child');
           for (const vk of vKeys) {
             const vm = this.getAiVariantMeta(vk);
             const vUnlocked = this.isAiVariantUnlocked(def, vk);
-            const kills = this.getAiVariantKills(def, vk);
+            const kills = Math.min(6, this.getAiVariantKills(def, vk));
+            const pct = Math.max(0, Math.min(100, Math.round((kills / 6) * 100)));
+            const thumbUrl = this.getEnemyTankThumbnail(`ai_var_${def.id}_${vk}`, def, vk, vm);
+            const isActive = isUnlocked && curVar === vk;
+
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = `ai-var-btn${curVar === vk ? ' active' : ''}`;
-            btn.disabled = !vUnlocked;
-            btn.title = vm.effect || vm.label;
-            btn.textContent = vUnlocked ? vm.label : `${vm.label} (${kills}/6)`;
-            if (vUnlocked) {
+            btn.disabled = !isUnlocked || !vUnlocked;
+            btn.title = `${vm.label} (${kills}/6 kills)${vm.effect ? ' — ' + vm.effect : ''}`;
+            btn.style.cssText = `position:relative; width:100%; aspect-ratio:16 / 10; padding:0; border-radius:5px; overflow:hidden; background:#0b1220; border:2px solid ${vUnlocked ? '#4cd964' : '#334155'}; ${isActive ? 'box-shadow:0 0 8px rgba(76,217,100,0.85);' : ''} cursor:${isUnlocked && vUnlocked ? 'pointer' : 'default'};`;
+            btn.innerHTML = `
+              ${thumbUrl ? `<img src="${thumbUrl}" alt="${vm.label}" style="width:100%; height:100%; object-fit:cover; display:block; ${vUnlocked ? '' : 'filter:grayscale(0.55) brightness(0.75);'} pointer-events:none;">` : ''}
+              <div style="position:absolute; bottom:0; left:0; right:0; height:${pct}%; background:rgba(76, 217, 100, 0.36); border-top:${pct > 0 && pct < 100 ? '1px solid #4cd964' : 'none'}; pointer-events:none;"></div>
+              <div style="position:absolute; bottom:1px; left:2px; right:2px; font-size:8.5px; font-weight:800; color:#f8fafc; text-shadow:0 1px 3px #000; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none;">${vm.label}</div>
+            `;
+            if (isUnlocked && vUnlocked) {
               btn.addEventListener('click', () => {
                 window.BTW.Audio.uiClick();
                 this.setSelectedAiVariant(def.id, vk);
               });
             }
-            pillsEl.appendChild(btn);
+            gridEl.appendChild(btn);
           }
           specsEl.appendChild(varWrap);
         }
