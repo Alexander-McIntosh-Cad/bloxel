@@ -57,6 +57,7 @@ window.BTW = window.BTW || {};
       installedEffectsByNode: {},
       tankStatUpgrades: {},
       selectedAiVariants: {},
+      aiTankUseKills: {},
       campaign2Stars: {},
       unlockedCampaign2Level: 1,
       unlockedCampaign2World2Level: 7,
@@ -367,6 +368,12 @@ window.BTW = window.BTW || {};
             }
           }
 
+          const cleanAiTankUseKills = {};
+          if (parsedObj.aiTankUseKills && typeof parsedObj.aiTankUseKills === 'object') {
+            for (const [tid, kVal] of Object.entries(parsedObj.aiTankUseKills)) {
+              if (validTankIds.has(tid)) cleanAiTankUseKills[tid] = cleanInt(kVal, 0, 999999, 0);
+            }
+          }
           const cleanCampaign2Stars = {};
           if (parsedObj.campaign2Stars && typeof parsedObj.campaign2Stars === 'object') {
             for (const [k, v] of Object.entries(parsedObj.campaign2Stars)) {
@@ -397,6 +404,7 @@ window.BTW = window.BTW || {};
             installedEffectsByNode: cleanInstalledByNode,
             tankStatUpgrades: cleanTankStatUpgrades,
             selectedAiVariants: cleanSelectedAiVariants,
+            aiTankUseKills: cleanAiTankUseKills,
             campaign2Stars: cleanCampaign2Stars,
             unlockedCampaign2Level: cleanInt(parsedObj.unlockedCampaign2Level, 1, 99, 1),
             unlockedCampaign2World2Level: cleanInt(parsedObj.unlockedCampaign2World2Level, 7, 99, 7),
@@ -584,32 +592,50 @@ window.BTW = window.BTW || {};
           damageReduction: +((baseTs.damageReduction || 0) + (up.defense || 0) * 0.02).toFixed(4),
           reflectionChance: +((baseTs.reflectionChance || 0) + (up.defense || 0) * 0.02).toFixed(4)
         };
+        const isAiTank = !!def.unlockKills;
         const tt = window.BTW.TechTrees;
-        const gunNode = (tt && tt.NODE_MAP[parts.gun]) || catalog[parts.gun];
-        const armorNode = (tt && tt.NODE_MAP[parts.armor]) || catalog[parts.armor];
-        const turretNode = (tt && tt.NODE_MAP[parts.turret]) || catalog[parts.turret];
-        const engineNode = (tt && tt.NODE_MAP[parts.engine]) || catalog[parts.engine];
-        const treadNode = (tt && tt.NODE_MAP[parts.tread]) || catalog[parts.tread];
+        const gunNode = isAiTank ? null : ((tt && tt.NODE_MAP[parts.gun]) || catalog[parts.gun]);
+        const armorNode = isAiTank ? null : ((tt && tt.NODE_MAP[parts.armor]) || catalog[parts.armor]);
+        const turretNode = isAiTank ? null : ((tt && tt.NODE_MAP[parts.turret]) || catalog[parts.turret]);
+        const engineNode = isAiTank ? null : ((tt && tt.NODE_MAP[parts.engine]) || catalog[parts.engine]);
+        const treadNode = isAiTank ? null : ((tt && tt.NODE_MAP[parts.tread]) || catalog[parts.tread]);
 
-        const gunS = (gunNode && (gunNode.stats || gunNode.sheetStats)) || { damage: 25, shotSpeed: 1, fireRate: 1.5 };
-        const armorS = (armorNode && (armorNode.stats || armorNode.sheetStats)) || { health: 10, damageReduction: 0, reflectionChance: 0, speedPct: -10 };
-        const turretS = (turretNode && (turretNode.stats || turretNode.sheetStats)) || { damage: 10, critChance: 0.01, critDamage: 0.20, speedPct: 0 };
-        const engineS = (engineNode && (engineNode.stats || engineNode.sheetStats)) || { speed: 1.5, health: 10 };
-        const treadS = (treadNode && (treadNode.stats || treadNode.sheetStats)) || { speed: 0 };
+        let damage, bulletSpeedMult, fireRate, speed, hp, critChance, critDamage, damageReduction, reflectionChance;
+        if (isAiTank) {
+          const useKills = this.getAiTankUseKills(def.id);
+          const cappedKills = Math.min(100, useKills);
+          const combatKillMult = 1 + cappedKills * 0.01;
+          const speedKillMult = 1 + cappedKills * 0.005;
+          damage = +((def.baseDamage || 25) * ts.damageMult * combatKillMult).toFixed(2);
+          bulletSpeedMult = +Math.min(4.5, Math.max(0.4, ts.shotSpeedMult || 1.0)).toFixed(2);
+          fireRate = +((def.baseFireRate || 1.5) * ts.fireRateMult * combatKillMult).toFixed(2);
+          speed = +Math.max(1.2, (def.baseSpeed || 3.2) * ts.speedMult * speedKillMult).toFixed(2);
+          hp = Math.round((def.baseHp || 120) * (ts.health ? (ts.health / (baseTs.health || ts.health || 100)) : 1) * combatKillMult);
+          critChance = +Math.min(1.0, 0.02 * ts.critChanceMult).toFixed(4);
+          critDamage = +((1.25) * ts.critDamageMult).toFixed(2);
+          damageReduction = +Math.min(0.85, ts.damageReduction || 0).toFixed(4);
+          reflectionChance = +Math.min(0.85, ts.reflectionChance || 0).toFixed(4);
+        } else {
+          const gunS = (gunNode && (gunNode.stats || gunNode.sheetStats)) || { damage: 25, shotSpeed: 1, fireRate: 1.5 };
+          const armorS = (armorNode && (armorNode.stats || armorNode.sheetStats)) || { health: 10, damageReduction: 0, reflectionChance: 0, speedPct: -10 };
+          const turretS = (turretNode && (turretNode.stats || turretNode.sheetStats)) || { damage: 10, critChance: 0.01, critDamage: 0.20, speedPct: 0 };
+          const engineS = (engineNode && (engineNode.stats || engineNode.sheetStats)) || { speed: 1.5, health: 10 };
+          const treadS = (treadNode && (treadNode.stats || treadNode.sheetStats)) || { speed: 0 };
 
-        const damage = +(((gunS.damage || 0) + (turretS.damage || 0)) * ts.damageMult).toFixed(2);
-        const shotSpeedRaw = +((gunS.shotSpeed || 1) * ts.shotSpeedMult).toFixed(2);
-        let bulletSpeedMult = +Math.min(4.5, Math.max(0.4, shotSpeedRaw)).toFixed(2);
-        let fireRate = +((gunS.fireRate || 1.5) * ts.fireRateMult).toFixed(2);
-        const basePlusTread = 100 + (treadS.speed || 0) + (engineS.speed || 0);
-        const pctSum = (turretS.speedPct != null ? turretS.speedPct : (turretS.speed || 0)) + (armorS.speedPct != null ? armorS.speedPct : (armorS.speed || 0));
-        const speedRaw = +(basePlusTread * (1 + pctSum / 100) * ts.speedMult).toFixed(2);
-        let speed = +Math.max(1.2, speedRaw * 0.038).toFixed(2);
-        const hp = Math.round((ts.health || 100) + (armorS.health || 0) + (engineS.health || 0));
-        const critChance = +Math.min(1.0, (turretS.critChance || 0) * ts.critChanceMult).toFixed(4);
-        const critDamage = +((1.0 + (turretS.critDamage || 0)) * ts.critDamageMult).toFixed(2);
-        let damageReduction = +Math.min(0.85, (armorS.damageReduction || 0) + (ts.damageReduction || 0)).toFixed(4);
-        let reflectionChance = +Math.min(0.85, (armorS.reflectionChance || 0) + (ts.reflectionChance || 0)).toFixed(4);
+          damage = +(((gunS.damage || 0) + (turretS.damage || 0)) * ts.damageMult).toFixed(2);
+          const shotSpeedRaw = +((gunS.shotSpeed || 1) * ts.shotSpeedMult).toFixed(2);
+          bulletSpeedMult = +Math.min(4.5, Math.max(0.4, shotSpeedRaw)).toFixed(2);
+          fireRate = +((gunS.fireRate || 1.5) * ts.fireRateMult).toFixed(2);
+          const basePlusTread = 100 + (treadS.speed || 0) + (engineS.speed || 0);
+          const pctSum = (turretS.speedPct != null ? turretS.speedPct : (turretS.speed || 0)) + (armorS.speedPct != null ? armorS.speedPct : (armorS.speed || 0));
+          const speedRaw = +(basePlusTread * (1 + pctSum / 100) * ts.speedMult).toFixed(2);
+          speed = +Math.max(1.2, speedRaw * 0.038).toFixed(2);
+          hp = Math.round((ts.health || 100) + (armorS.health || 0) + (engineS.health || 0));
+          critChance = +Math.min(1.0, (turretS.critChance || 0) * ts.critChanceMult).toFixed(4);
+          critDamage = +((1.0 + (turretS.critDamage || 0)) * ts.critDamageMult).toFixed(2);
+          damageReduction = +Math.min(0.85, (armorS.damageReduction || 0) + (ts.damageReduction || 0)).toFixed(4);
+          reflectionChance = +Math.min(0.85, (armorS.reflectionChance || 0) + (ts.reflectionChance || 0)).toFixed(4);
+        }
 
         let effDamage = damage;
         let aiVariantKey = 'stock';
@@ -632,21 +658,23 @@ window.BTW = window.BTW || {};
         }
 
         const effectsSet = new Set();
-        for (const node of [gunNode, armorNode, turretNode, engineNode, treadNode]) {
-          if (node && node.expandedEffects) {
-            for (const eff of node.expandedEffects) effectsSet.add(eff);
+        if (!isAiTank) {
+          for (const node of [gunNode, armorNode, turretNode, engineNode, treadNode]) {
+            if (node && node.expandedEffects) {
+              for (const eff of node.expandedEffects) effectsSet.add(eff);
+            }
           }
-        }
-        const installedByNode = (this.saveData && this.saveData.installedEffectsByNode) || {};
-        const instCatalog = (tt && tt.INSTALLABLE_EFFECTS) || [];
-        for (const node of [gunNode, armorNode, turretNode, engineNode, treadNode]) {
-          if (!node) continue;
-          const effId = installedByNode[node.id];
-          if (!effId) continue;
-          const eDef = instCatalog.find((x) => x.id === effId);
-          if (eDef && eDef.effectName) {
-            const expanded = (tt && tt.expandEffects) ? tt.expandEffects([eDef.effectName]) : [eDef.effectName];
-            for (const eff of expanded) effectsSet.add(eff);
+          const installedByNode = (this.saveData && this.saveData.installedEffectsByNode) || {};
+          const instCatalog = (tt && tt.INSTALLABLE_EFFECTS) || [];
+          for (const node of [gunNode, armorNode, turretNode, engineNode, treadNode]) {
+            if (!node) continue;
+            const effId = installedByNode[node.id];
+            if (!effId) continue;
+            const eDef = instCatalog.find((x) => x.id === effId);
+            if (eDef && eDef.effectName) {
+              const expanded = (tt && tt.expandEffects) ? tt.expandEffects([eDef.effectName]) : [eDef.effectName];
+              for (const eff of expanded) effectsSet.add(eff);
+            }
           }
         }
 
@@ -3611,6 +3639,13 @@ window.BTW = window.BTW || {};
           detailLines.push(`<div>Shot Spd: <b>${stats.shotSpeedRaw}x</b> • Turn: <b>${stats.turningSpeedRaw}</b> • Crit: <b>${Math.round(stats.critChance * 100)}%</b> (<b>${stats.critDamage}x</b>)</div>`);
           detailLines.push(`<div>Damage Reduction: <b>${Math.round(stats.damageReduction * 100)}%</b> • Reflect: <b>${Math.round(stats.reflectionChance * 100)}%</b></div>`);
         }
+        const btnOpenTT = document.getElementById('btn-open-tech-tree');
+        if (btnOpenTT) btnOpenTT.style.display = def.unlockKills ? 'none' : '';
+        if (def.unlockKills) {
+          const useKills = this.getAiTankUseKills(def.id);
+          const bonusPct = Math.min(100, useKills);
+          detailLines.push(`<div style="color:#ffd54f;">AI Kill Upgrade: <b>${useKills}</b> kills with tank (<b>+${bonusPct}%</b> HP/DMG/ROF, <b>+${(bonusPct * 0.5).toFixed(1)}%</b> SPD) • No Main Tech Tree</div>`);
+        }
         specsEl.innerHTML = `<div class="spec-mode">${modeLine}</div>${detailLines.join('')}`;
         if (def.unlockKills && isUnlocked) {
           const curVar = this.getSelectedAiVariant(def);
@@ -3980,6 +4015,8 @@ window.BTW = window.BTW || {};
     },
 
     openTechTreeModal(subsystem) {
+      const curDef = this.getTankDef(this.previewTankId || (this.saveData && this.saveData.selectedTank));
+      if (curDef && curDef.unlockKills) return;
       const validSubs = ['gun', 'armor', 'turret', 'engine', 'tread', 'effects'];
       const curSub = subsystem || this.selectedSubsystemTab || 'gun';
       this.selectedTechTreeSub = validSubs.includes(curSub) ? curSub : 'gun';
@@ -4750,6 +4787,11 @@ window.BTW = window.BTW || {};
       this.renderHangarUI();
     },
 
+    getAiTankUseKills(tankId) {
+      if (!tankId || !this.saveData || !this.saveData.aiTankUseKills) return 0;
+      return Number(this.saveData.aiTankUseKills[tankId]) || 0;
+    },
+
     getAiTankKills(def) {
       if (!def || !Array.isArray(def.unlockEnemyCodes) || def.unlockEnemyCodes.length === 0) return 0;
       const killLog = (this.saveData && this.saveData.enemyKillLog) || {};
@@ -4818,6 +4860,13 @@ window.BTW = window.BTW || {};
           const key = `${tank.code}__${tag}`;
           this.saveData.enemyKillLog[key] = (this.saveData.enemyKillLog[key] || 0) + 1;
         }
+      }
+      if (this.sim && this.sim.player && this.sim.player.def && this.sim.player.def.unlockKills) {
+        const pid = this.sim.player.def.id;
+        if (!this.saveData.aiTankUseKills || typeof this.saveData.aiTankUseKills !== 'object') {
+          this.saveData.aiTankUseKills = {};
+        }
+        this.saveData.aiTankUseKills[pid] = (this.saveData.aiTankUseKills[pid] || 0) + 1;
       }
       this.save();
       if (this.sim && this.sim.trialTank) {
@@ -6842,6 +6891,17 @@ window.BTW = window.BTW || {};
       const hudEl = document.getElementById('screen-hud');
       const ml = document.getElementById('hud-mission-label');
       const elEnemies = document.getElementById('hud-enemies-left');
+      const waveBadge = document.getElementById('hud-wave-badge');
+      if (waveBadge) {
+        if (this.sim.isSurvival && !this.sim.isTerritory && !this.sim.isDuel) {
+          const wNum = Math.max(1, (this.sim.wave || 1) - 1);
+          const rem = (this.sim.enemies || []).length;
+          waveBadge.style.display = 'block';
+          waveBadge.textContent = `WAVE ${wNum} • ${rem} LEFT`;
+        } else {
+          waveBadge.style.display = 'none';
+        }
+      }
       if (this.sim.isTerritory) {
         if (hudEl) hudEl.classList.remove('coop-mode');
         if (allyWrap) allyWrap.style.display = 'none';
@@ -8412,6 +8472,64 @@ window.BTW = window.BTW || {};
       this.renderSmoothFog2D(ctx, this.fxCanvas.width, this.fxCanvas.height);
       const R = window.BTW.Renderer3D;
       const sim = this.sim;
+
+      // Subtle Tank Tech Effect Overlays (Field Aura, High Beams, Makeshift Shield)
+      if (sim.player && !sim.player.dead && sim.player.effects) {
+        const pl = sim.player;
+        if (pl.effects.has('Field')) {
+          ctx.save();
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i <= 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const pt = R.worldToScreen(pl.x + Math.cos(a) * 3.5, 0.12, pl.z + Math.sin(a) * 3.5);
+            if (!pt) continue;
+            if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else { ctx.lineTo(pt.x, pt.y); }
+          }
+          if (started) {
+            ctx.closePath();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.035)';
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        if (pl.effects.has('High Beams')) {
+          const p0 = R.worldToScreen(pl.x + Math.cos(pl.bodyAngle) * 0.42, 0.35, pl.z + Math.sin(pl.bodyAngle) * 0.42);
+          const pL = R.worldToScreen(pl.x + Math.cos(pl.bodyAngle - 0.34) * 5.2, 0.18, pl.z + Math.sin(pl.bodyAngle - 0.34) * 5.2);
+          const pR = R.worldToScreen(pl.x + Math.cos(pl.bodyAngle + 0.34) * 5.2, 0.18, pl.z + Math.sin(pl.bodyAngle + 0.34) * 5.2);
+          if (p0 && pL && pR) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(pL.x, pL.y);
+            ctx.lineTo(pR.x, pR.y);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.065)';
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        if ((pl.makeshiftShieldShots || 0) > 0) {
+          ctx.save();
+          ctx.beginPath();
+          let started = false;
+          for (let i = -4; i <= 4; i++) {
+            const a = pl.bodyAngle + (i / 4) * 0.85;
+            const pt = R.worldToScreen(pl.x + Math.cos(a) * 0.68, 0.35, pl.z + Math.sin(a) * 0.68);
+            if (!pt) continue;
+            if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else { ctx.lineTo(pt.x, pt.y); }
+          }
+          if (started) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
 
       // Expanding Shockwave Rings
       if (sim.shockwaveRings && sim.shockwaveRings.length > 0) {

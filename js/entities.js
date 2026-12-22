@@ -6822,15 +6822,22 @@ window.BTW = window.BTW || {};
         p.lightweightTimer = Math.max(0, p.lightweightTimer - dt);
       }
 
-      // Overburner / Overburner II: 5s rear flames
+      // Overburner / Overburner II: 5s rear flames (subtle continuous exhaust + 0.5s burn tick)
       if (p.overburnerTimer > 0) {
         p.overburnerTimer = Math.max(0, p.overburnerTimer - dt);
+        p._obFxTimer = (p._obFxTimer || 0) + dt;
+        if (p._obFxTimer >= 0.09) {
+          p._obFxTimer = 0;
+          const backX = -Math.cos(p.bodyAngle);
+          const backZ = -Math.sin(p.bodyAngle);
+          this.addParticles(p.x + backX * 0.48, 0.22, p.z + backZ * 0.48, 1, Math.random() < 0.5 ? '#ff7722' : '#ffaa33', 1.4, 0.09, 2.5, 0.5);
+        }
         p.overburnerTick = (p.overburnerTick || 0) + dt;
         if (p.overburnerTick >= 0.5) {
           p.overburnerTick -= 0.5;
           const backX = -Math.cos(p.bodyAngle);
           const backZ = -Math.sin(p.bodyAngle);
-          this.addParticles(p.x + backX * 0.5, 0.25, p.z + backZ * 0.5, 3, '#ff6600', 2.2, 0.12, 8, 0.0);
+          this.addParticles(p.x + backX * 0.5, 0.25, p.z + backZ * 0.5, 2, '#ff6600', 1.8, 0.10, 6, 0.25);
           for (const e of this.enemies) {
             if (!e || e.dead) continue;
             const dx = e.x - p.x;
@@ -6903,6 +6910,46 @@ window.BTW = window.BTW || {};
         speedMult *= 1.10;
       }
       p.effectSpeedMult = speedMult;
+
+      // Subtle visual cues for active tank effects
+      if (!this.isSimulator) {
+        const hasSpeedBoost = (p.speedBoostTimer > 0) || (speedMult > 1.05);
+        if (hasSpeedBoost && Math.hypot(p.vx || 0, p.vz || 0) > 0.35) {
+          p._speedTrailTimer = (p._speedTrailTimer || 0) + dt;
+          if (p._speedTrailTimer >= 0.07) {
+            p._speedTrailTimer = 0;
+            const bx = -Math.cos(p.bodyAngle);
+            const bz = -Math.sin(p.bodyAngle);
+            const sx = -bz * (Math.random() < 0.5 ? 0.24 : -0.24);
+            const sz = bx * (Math.random() < 0.5 ? 0.24 : -0.24);
+            this.addParticles(p.x + bx * 0.42 + sx, 0.16, p.z + bz * 0.42 + sz, 1, '#f1f5f9', 0.45, 0.08, 1.2, 0.35);
+          }
+        }
+        if (p.stimTimer > 0) {
+          p._stimFxTimer = (p._stimFxTimer || 0) + dt;
+          if (p._stimFxTimer >= 0.18) {
+            p._stimFxTimer = 0;
+            this.addParticles(p.x + (Math.random() - 0.5) * 0.35, 0.42, p.z + (Math.random() - 0.5) * 0.35, 1, '#fbbf24', 0.6, 0.065, -1.5, 0.45);
+          }
+        }
+        if (p.effects.has('Regen') && p.regenOutOfCombatTimer >= 5.0 && p.regenTicks > 0 && p.hp < p.maxHp) {
+          p._regenFxTimer = (p._regenFxTimer || 0) + dt;
+          if (p._regenFxTimer >= 0.25) {
+            p._regenFxTimer = 0;
+            this.addParticles(p.x + (Math.random() - 0.5) * 0.4, 0.30, p.z + (Math.random() - 0.5) * 0.4, 1, '#4ade80', 0.5, 0.06, -1.8, 0.4);
+          }
+        }
+        if (p.streakActive || (p.randomizerShotsLeft || 0) > 0) {
+          p._empFxTimer = (p._empFxTimer || 0) + dt;
+          if (p._empFxTimer >= 0.22) {
+            p._empFxTimer = 0;
+            const tx = p.x + Math.cos(p.turretAngle) * 0.55;
+            const tz = p.z + Math.sin(p.turretAngle) * 0.55;
+            const col = p.streakActive ? '#f87171' : '#c084fc';
+            this.addParticles(tx, 0.46, tz, 1, col, 0.4, 0.06, -1.0, 0.5);
+          }
+        }
+      }
     }
 
     updateEnemyStatusEffects(dt) {
