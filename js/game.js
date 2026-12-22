@@ -4844,12 +4844,11 @@ window.BTW = window.BTW || {};
 
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = 'map-card';
-        card.style.cssText = 'position:relative; aspect-ratio:1 / 1; min-height:145px; padding:0; overflow:hidden; background:#0f172a; border:2px solid #334155; border-radius:8px; cursor:pointer;';
+        card.style.cssText = 'position:relative; width:100%; aspect-ratio:1 / 1; padding:0; margin:0; border:none; border-radius:0; box-shadow:none; overflow:hidden; background:#0f172a; cursor:pointer; display:block;';
         card.innerHTML = `
-          ${thumbUrl ? `<img src="${thumbUrl}" alt="${t.name}" style="width:100%; height:100%; object-fit:contain; display:block; padding:18px 6px 10px 6px; box-sizing:border-box;">` : ''}
-          <div style="position:absolute; top:0; left:0; right:0; padding:6px 8px 10px 8px; background:linear-gradient(180deg, rgba(15,23,42,0.95) 45%, rgba(15,23,42,0) 100%); font-size:13px; font-weight:800; color:#f8fafc; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t.name}</div>
-          <div style="position:absolute; bottom:0; left:0; right:0; height:8px; background:rgba(15,23,42,0.9);">
+          ${thumbUrl ? `<img src="${thumbUrl}" alt="${t.name}" style="width:100%; height:100%; object-fit:cover; transform:scale(1.28); display:block; pointer-events:none;">` : ''}
+          <div style="position:absolute; top:0; left:0; right:0; padding:6px 8px 12px 8px; background:linear-gradient(180deg, rgba(15,23,42,0.88) 45%, rgba(15,23,42,0) 100%); font-size:13px; font-weight:800; line-height:1.2; color:#f8fafc; text-align:center; white-space:normal; word-break:normal; overflow-wrap:normal; pointer-events:none;">${t.name}</div>
+          <div style="position:absolute; bottom:0; left:0; right:0; height:8px; background:rgba(15,23,42,0.85); pointer-events:none;">
             <div style="width:${pct}%; height:100%; background:${unlocked ? '#4cd964' : '#ffd54f'};"></div>
           </div>
         `;
