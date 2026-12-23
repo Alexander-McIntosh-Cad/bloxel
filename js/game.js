@@ -59,6 +59,7 @@ window.BTW = window.BTW || {};
       selectedAiVariants: {},
       aiTankUseKills: {},
       aiTankStats: {},
+      claimedLevelCheckpoints: {},
       campaign2Stars: {},
       unlockedCampaign2Level: 1,
       unlockedCampaign2World2Level: 7,
@@ -387,10 +388,10 @@ window.BTW = window.BTW || {};
               cleanAiTankStats[tid] = entry;
             }
           }
-          const cleanCampaign2Stars = {};
-          if (parsedObj.campaign2Stars && typeof parsedObj.campaign2Stars === 'object') {
-            for (const [k, v] of Object.entries(parsedObj.campaign2Stars)) {
-              cleanCampaign2Stars[String(k)] = cleanInt(v, 0, 3, 0);
+          const cleanClaimedCheckpoints = {};
+          if (parsedObj.claimedLevelCheckpoints && typeof parsedObj.claimedLevelCheckpoints === 'object') {
+            for (const [lvlKey, val] of Object.entries(parsedObj.claimedLevelCheckpoints)) {
+              if (val) cleanClaimedCheckpoints[String(cleanInt(lvlKey, 1, 999, 1))] = true;
             }
           }
 
@@ -419,7 +420,16 @@ window.BTW = window.BTW || {};
             selectedAiVariants: cleanSelectedAiVariants,
             aiTankUseKills: cleanAiTankUseKills,
             aiTankStats: cleanAiTankStats,
-            campaign2Stars: cleanCampaign2Stars,
+            claimedLevelCheckpoints: cleanClaimedCheckpoints,
+            campaign2Stars: (function() {
+              const out = {};
+              if (parsedObj.campaign2Stars && typeof parsedObj.campaign2Stars === 'object') {
+                for (const [k, v] of Object.entries(parsedObj.campaign2Stars)) {
+                  out[String(k)] = cleanInt(v, 0, 3, 0);
+                }
+              }
+              return out;
+            })(),
             unlockedCampaign2Level: cleanInt(parsedObj.unlockedCampaign2Level, 1, 99, 1),
             unlockedCampaign2World2Level: cleanInt(parsedObj.unlockedCampaign2World2Level, 7, 99, 7),
             shootingMode: (parsedObj.shootingMode === 'joystick') ? 'joystick' : 'tap'
@@ -590,7 +600,9 @@ window.BTW = window.BTW || {};
       const sheetCfg = window.BTW.Data && window.BTW.Data.SHEET_TEST_CONFIG;
       if (sheetCfg && sheetCfg.enabled && sheetCfg.tankStats && sheetCfg.tankStats[def.id]) {
         const baseTs = sheetCfg.tankStats[def.id];
-        const up = this.getTankStatUpgrades(def.id);
+        const up = def.unlockKills
+          ? this.getTankStatUpgrades(def.id)
+          : { health: 0, damageMult: 0, fireRateMult: 0, speedMult: 0, shotSpeedMult: 0, critMult: 0, defense: 0 };
         const frags = (this.saveData && this.saveData.tankFragments && this.saveData.tankFragments[def.id]) || 0;
         const extraShards = def.isPremium ? Math.max(0, frags - 5) : 0;
         const shardMult = 1 + extraShards * 0.02;
@@ -1269,7 +1281,15 @@ window.BTW = window.BTW || {};
       if (mmLevelBtn) {
         mmLevelBtn.addEventListener('click', () => {
           window.BTW.Audio.uiClick();
-          openSettings();
+          this.openProgressionTimeline();
+        });
+      }
+      const btnCloseProg = document.getElementById('btn-close-progression');
+      if (btnCloseProg) {
+        btnCloseProg.addEventListener('click', () => {
+          window.BTW.Audio.uiClick();
+          const m = document.getElementById('modal-progression-timeline');
+          if (m) m.classList.remove('active');
         });
       }
 
@@ -3339,6 +3359,135 @@ window.BTW = window.BTW || {};
     },
 
     // ================= MAIN MENU UI (NEW USER DESIGN) =================
+    getXpForNextLevel(lvl) {
+      const n = Math.max(1, lvl);
+      return 180 + (n - 1) * 90 + Math.floor(Math.pow(n - 1, 1.55) * 35);
+    },
+
+    getPlayerProgression() {
+      const stars = this.totalStars();
+      const kills = (this.saveData && this.saveData.totalKills) || 0;
+      const unlockedCount = (this.saveData && this.saveData.unlockedTanks && this.saveData.unlockedTanks.length) || 1;
+      const totalXP = stars * 10 + kills * 3 + Math.max(0, unlockedCount - 1) * 20;
+      let level = 1;
+      let remXP = totalXP;
+      let neededXP = this.getXpForNextLevel(level);
+      while (remXP >= neededXP && level < 200) {
+        remXP -= neededXP;
+        level++;
+        neededXP = this.getXpForNextLevel(level);
+      }
+      const pct = Math.min(100, Math.max(4, Math.round((remXP / Math.max(1, neededXP)) * 100)));
+      return { level, totalXP, currentXP: remXP, neededXP, pct };
+    },
+
+    getLevelCheckpoints() {
+      return [
+        { level: 5, coins: 250, supplies: { repair: 1 }, fragments: 0 },
+        { level: 10, coins: 600, supplies: { shield: 2, mine: 2 }, fragments: 0 },
+        { level: 15, coins: 950, supplies: {}, fragments: 1 },
+        { level: 20, coins: 1500, supplies: { shield: 3 }, fragments: 2 },
+        { level: 25, coins: 2200, supplies: { repair: 3 }, fragments: 0 },
+        { level: 30, coins: 3500, supplies: { mine: 4 }, fragments: 3 },
+        { level: 40, coins: 5500, supplies: { shield: 5 }, fragments: 4 },
+        { level: 50, coins: 8500, supplies: { repair: 5 }, fragments: 5 },
+        { level: 60, coins: 12000, supplies: { mine: 6 }, fragments: 5 },
+        { level: 75, coins: 18000, supplies: { shield: 8 }, fragments: 6 },
+        { level: 100, coins: 30000, supplies: { repair: 10 }, fragments: 10 }
+      ];
+    },
+
+    claimLevelCheckpoint(lvl) {
+      const cp = this.getLevelCheckpoints().find((c) => c.level === lvl);
+      if (!cp || !this.saveData) return;
+      const prog = this.getPlayerProgression();
+      if (prog.level < cp.level) return;
+      if (!this.saveData.claimedLevelCheckpoints || typeof this.saveData.claimedLevelCheckpoints !== 'object') {
+        this.saveData.claimedLevelCheckpoints = {};
+      }
+      if (this.saveData.claimedLevelCheckpoints[String(cp.level)]) return;
+
+      this.saveData.claimedLevelCheckpoints[String(cp.level)] = true;
+      if (cp.coins) this.saveData.coins = (this.saveData.coins || 0) + cp.coins;
+      if (cp.supplies) {
+        if (!this.saveData.supplies) this.saveData.supplies = { mine: 0, shield: 0, repair: 0 };
+        for (const [k, qty] of Object.entries(cp.supplies)) {
+          this.saveData.supplies[k] = (this.saveData.supplies[k] || 0) + qty;
+        }
+      }
+      if (cp.fragments > 0 && window.BTW && window.BTW.Data && Array.isArray(window.BTW.Data.PREMIUM_TANK_IDS)) {
+        if (!this.saveData.tankFragments) this.saveData.tankFragments = {};
+        const pIds = window.BTW.Data.PREMIUM_TANK_IDS;
+        for (let i = 0; i < cp.fragments; i++) {
+          const tid = pIds[Math.floor(Math.random() * pIds.length)];
+          this.saveData.tankFragments[tid] = Math.min(5, (this.saveData.tankFragments[tid] || 0) + 1);
+        }
+      }
+      window.BTW.Audio.upgrade();
+      this.save();
+      this.renderMainMenuUI();
+      this.openProgressionTimeline();
+    },
+
+    openProgressionTimeline() {
+      const modal = document.getElementById('modal-progression-timeline');
+      if (!modal) return;
+      const prog = this.getPlayerProgression();
+      const subEl = document.getElementById('prog-modal-sub');
+      const curEl = document.getElementById('prog-xp-cur-label');
+      const numEl = document.getElementById('prog-xp-num-label');
+      const nextEl = document.getElementById('prog-xp-next-label');
+      const fillEl = document.getElementById('prog-xp-fill');
+      const trackEl = document.getElementById('prog-timeline-track');
+
+      if (subEl) subEl.textContent = `${(this.saveData && this.saveData.playerName) || 'COMMANDER'} • LEVEL ${prog.level} (${prog.totalXP.toLocaleString()} TOTAL XP)`;
+      if (curEl) curEl.textContent = `LVL ${prog.level}`;
+      if (numEl) numEl.textContent = `${prog.currentXP.toLocaleString()} / ${prog.neededXP.toLocaleString()} XP`;
+      if (nextEl) nextEl.textContent = `LVL ${prog.level + 1}`;
+      if (fillEl) fillEl.style.width = `${prog.pct}%`;
+
+      if (trackEl) {
+        trackEl.innerHTML = '';
+        const claimedMap = (this.saveData && this.saveData.claimedLevelCheckpoints) || {};
+        for (const cp of this.getLevelCheckpoints()) {
+          const reached = prog.level >= cp.level;
+          const claimed = !!claimedMap[String(cp.level)];
+          const node = document.createElement('div');
+          node.className = `prog-node${claimed ? ' claimed' : (reached ? ' reached' : '')}`;
+
+          const rewardLines = [];
+          if (cp.coins) rewardLines.push(`<span style="color:#ffd54f;">+${cp.coins.toLocaleString()} Coins</span>`);
+          if (cp.supplies) {
+            if (cp.supplies.repair) rewardLines.push(`+${cp.supplies.repair} Repair Kit${cp.supplies.repair > 1 ? 's' : ''}`);
+            if (cp.supplies.shield) rewardLines.push(`+${cp.supplies.shield} Shield${cp.supplies.shield > 1 ? 's' : ''}`);
+            if (cp.supplies.mine) rewardLines.push(`+${cp.supplies.mine} Mine${cp.supplies.mine > 1 ? 's' : ''}`);
+          }
+          if (cp.fragments) rewardLines.push(`<span style="color:#38bdf8;">+${cp.fragments} Tank Frag${cp.fragments > 1 ? 's' : ''}</span>`);
+
+          node.innerHTML = `
+            <div class="prog-node-lvl">LVL ${cp.level}</div>
+            <div class="prog-node-rewards">${rewardLines.join('')}</div>
+            <div class="prog-node-status">
+              ${claimed
+                ? '<span style="color:#4cd964;">✓ CLAIMED</span>'
+                : (reached
+                  ? `<button type="button" class="btn btn-sm btn-gold prog-claim-btn" data-cp-lvl="${cp.level}" style="width:100%;">CLAIM</button>`
+                  : `<span style="color:#64748b;">LOCKED</span>`)}
+            </div>
+          `;
+          const claimBtn = node.querySelector('.prog-claim-btn');
+          if (claimBtn) {
+            claimBtn.addEventListener('click', () => {
+              this.claimLevelCheckpoint(cp.level);
+            });
+          }
+          trackEl.appendChild(node);
+        }
+      }
+
+      modal.classList.add('active');
+    },
+
     renderMainMenuUI() {
       this.updateTopCurrencyUI();
 
@@ -3350,25 +3499,24 @@ window.BTW = window.BTW || {};
       if (nameEl && def) nameEl.textContent = def.name;
       if (weaponEl && def) weaponEl.textContent = def.weaponLabel ? def.weaponLabel.toUpperCase() : 'STANDARD ARMAMENT';
 
-      // 2. Update Player Level & Level Progress Fill Bar (Top Left Button)
+      // 2. Update Player Level & Level Progress Fill Bar (Progressive Curve)
       const nameCardEl = document.getElementById('mm-profile-name');
       const levelEl = document.getElementById('mm-profile-level');
       const levelFillEl = document.getElementById('mm-level-fill');
+      const mmLevelBtn = document.getElementById('mm-profile-level-btn');
 
-      const stars = this.totalStars();
-      const kills = this.saveData.totalKills || 0;
-      const unlockedCount = (this.saveData.unlockedTanks && this.saveData.unlockedTanks.length) || 1;
-      
-      const totalXP = stars * 10 + kills * 3 + (unlockedCount - 1) * 20;
-      const baseLevel = 4;
-      const xpPerLevel = 50;
-      const computedLevel = baseLevel + Math.floor(totalXP / xpPerLevel);
-      const currentLevelXP = totalXP % xpPerLevel;
-      const levelPct = Math.min(100, Math.max(12, Math.round((currentLevelXP / xpPerLevel) * 100)));
+      const prog = this.getPlayerProgression();
+      const hasUnclaimed = this.getLevelCheckpoints().some(
+        (cp) => prog.level >= cp.level && !(this.saveData.claimedLevelCheckpoints && this.saveData.claimedLevelCheckpoints[String(cp.level)])
+      );
 
       if (nameCardEl) nameCardEl.textContent = this.saveData.playerName || 'COMMANDER';
-      if (levelEl) levelEl.textContent = `LvL ${computedLevel}`;
-      if (levelFillEl) levelFillEl.style.width = `${levelPct}%`;
+      if (levelEl) {
+        levelEl.textContent = hasUnclaimed ? `LvL ${prog.level} 🎁` : `LvL ${prog.level}`;
+        levelEl.style.color = hasUnclaimed ? '#4cd964' : '';
+      }
+      if (levelFillEl) levelFillEl.style.width = `${prog.pct}%`;
+      if (mmLevelBtn) mmLevelBtn.title = hasUnclaimed ? 'Progression Timeline (Unclaimed Reward Ready!)' : 'Open Commander Progression Timeline';
 
       // 3. Update Closest Mission to Completion (Yellow Progress Bar inside Mission Button)
       const closest = this.getClosestMission();
@@ -3667,7 +3815,7 @@ window.BTW = window.BTW || {};
         const btnOpenTT = document.getElementById('btn-open-tech-tree');
         if (btnOpenTT) btnOpenTT.style.setProperty('display', def.unlockKills ? 'none' : 'inline-flex', 'important');
         const infoCardEl = document.querySelector('#screen-hangar .tp-tank-info-card');
-        if (infoCardEl) infoCardEl.classList.toggle('top-center', !def.unlockKills);
+        if (infoCardEl) infoCardEl.classList.remove('top-center');
         const leftTechPanel = document.getElementById('tp-left-tech-panel');
         if (leftTechPanel) {
           leftTechPanel.style.display = def.unlockKills ? 'none' : 'flex';
@@ -3854,176 +4002,66 @@ window.BTW = window.BTW || {};
       }
 
       const upListEl = document.getElementById('upgrade-list');
-      if (upListEl) upListEl.style.display = 'flex';
       const upSectionEl = document.querySelector('#screen-hangar .tp-upgrades-section');
+      const upHeaderEl = document.querySelector('#screen-hangar .tp-upgrades-header');
+      const upCardBoxEl = document.querySelector('#screen-hangar .tp-upgrades-card-box');
       if (upSectionEl) upSectionEl.classList.toggle('compact-upgrades', !def.unlockKills);
       const upTitleEl = document.querySelector('#screen-hangar .tp-upgrades-title');
       if (upTitleEl) upTitleEl.textContent = def.unlockKills ? 'COMBAT MASTERY' : 'UPGRADES';
 
-      // AI Tanks: Stat-driven progress bars replacing coin upgrades
-      if (upListEl && def.unlockKills) {
+      // AI Tanks: Stat-driven progress bars on right panel; Non-AI Tanks: Tech Tree & Equipped Parts on right panel (no per-tank upgrades)
+      if (def.unlockKills) {
+        if (upHeaderEl) upHeaderEl.style.display = 'flex';
+        if (upCardBoxEl) upCardBoxEl.style.display = 'flex';
+        if (upListEl) upListEl.style.display = 'flex';
         const sidePanelEl = document.getElementById('tp-upgrade-side-panel');
         if (sidePanelEl) {
           sidePanelEl.style.display = 'none';
           sidePanelEl.innerHTML = '';
         }
-        upListEl.innerHTML = '';
-        const masteryDefs = (window.BTW.Data && window.BTW.Data.AI_TANK_MASTERY_UPGRADES) || [];
-        const statRec = this.getAiTankStatsRecord(def.id);
-        for (const mDef of masteryDefs) {
-          const val = Number(statRec[mDef.statKey]) || 0;
-          const prog = this.getAiTankMasteryTier(val, mDef.thresholds);
-          const item = document.createElement('div');
-          item.className = 'upgrade-row tp-part-card';
-          item.style.cssText = 'display:flex; flex-direction:column; gap:6px; cursor:default;';
-          item.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%;">
-              <div>
-                <div class="tp-part-name">${mDef.name}</div>
-                <div class="tp-archetype-tag" style="color:${mDef.color};">${mDef.statLabel.toUpperCase()} → ${mDef.upgradeLabel.toUpperCase()}</div>
-              </div>
-              <div style="text-align:right;">
-                <div class="tp-archetype-tag">${prog.maxed ? '<span class="tp-maxed-badge">MAXED ✓</span>' : `TIER ${prog.tier} / ${mDef.thresholds.length}`}</div>
-                <div style="font-size:11px; font-weight:800; color:#e2e8f0; margin-top:2px;">
-                  ${mDef.formatBonus(prog.tier)}${!prog.maxed ? ` <span style="color:#4cd964; font-size:10px;">(Next ${mDef.formatStep()})</span>` : ''}
+        if (upListEl) {
+          upListEl.innerHTML = '';
+          const masteryDefs = (window.BTW.Data && window.BTW.Data.AI_TANK_MASTERY_UPGRADES) || [];
+          const statRec = this.getAiTankStatsRecord(def.id);
+          for (const mDef of masteryDefs) {
+            const val = Number(statRec[mDef.statKey]) || 0;
+            const prog = this.getAiTankMasteryTier(val, mDef.thresholds);
+            const item = document.createElement('div');
+            item.className = 'upgrade-row tp-part-card';
+            item.style.cssText = 'display:flex; flex-direction:column; gap:6px; cursor:default;';
+            item.innerHTML = `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%;">
+                <div>
+                  <div class="tp-part-name">${mDef.name}</div>
+                  <div class="tp-archetype-tag" style="color:${mDef.color};">${mDef.statLabel.toUpperCase()} → ${mDef.upgradeLabel.toUpperCase()}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div class="tp-archetype-tag">${prog.maxed ? '<span class="tp-maxed-badge">MAXED ✓</span>' : `TIER ${prog.tier} / ${mDef.thresholds.length}`}</div>
+                  <div style="font-size:11px; font-weight:800; color:#e2e8f0; margin-top:2px;">
+                    ${mDef.formatBonus(prog.tier)}${!prog.maxed ? ` <span style="color:#4cd964; font-size:10px;">(Next ${mDef.formatStep()})</span>` : ''}
+                  </div>
                 </div>
               </div>
-            </div>
-            <div style="width:100%;">
-              <div style="display:flex; justify-content:space-between; font-size:10px; font-weight:700; color:#94a3b8; margin-bottom:3px;">
-                <span>${mDef.statLabel}</span>
-                <span style="color:#f8fafc;">${prog.maxed ? `${val.toLocaleString()} (MAX)` : `${val.toLocaleString()} / ${prog.nextThreshold.toLocaleString()}`}</span>
+              <div style="width:100%;">
+                <div style="display:flex; justify-content:space-between; font-size:10px; font-weight:700; color:#94a3b8; margin-bottom:3px;">
+                  <span>${mDef.statLabel}</span>
+                  <span style="color:#f8fafc;">${prog.maxed ? `${val.toLocaleString()} (MAX)` : `${val.toLocaleString()} / ${prog.nextThreshold.toLocaleString()}`}</span>
+                </div>
+                <div style="width:100%; height:7px; background:#0f172a; border:1px solid #334155; border-radius:4px; overflow:hidden;">
+                  <div style="width:${prog.pct}%; height:100%; background:${mDef.color}; transition:width 0.25s ease;"></div>
+                </div>
               </div>
-              <div style="width:100%; height:7px; background:#0f172a; border:1px solid #334155; border-radius:4px; overflow:hidden;">
-                <div style="width:${prog.pct}%; height:100%; background:${mDef.color}; transition:width 0.25s ease;"></div>
-              </div>
-            </div>
-          `;
-          upListEl.appendChild(item);
-        }
-      } else if (upListEl) {
-        upListEl.innerHTML = '';
-        const statDefs = (window.BTW.Data && window.BTW.Data.TANK_STAT_UPGRADES) || [];
-        const sheetCfg = window.BTW.Data && window.BTW.Data.SHEET_TEST_CONFIG;
-        const baseTs = (sheetCfg && sheetCfg.tankStats && sheetCfg.tankStats[def.id]) || {
-          health: def.hp || 100,
-          damageMult: 1.0,
-          shotSpeedMult: 1.0,
-          fireRateMult: 1.0,
-          speedMult: 1.0,
-          critChanceMult: 1.0,
-          critDamageMult: 1.0,
-          damageReduction: 0,
-          reflectionChance: 0
-        };
-        const tankUp = this.getTankStatUpgrades(def.id);
-
-        const sidePanelEl = document.getElementById('tp-upgrade-side-panel');
-        const renderSidePanel = () => {
-          if (!sidePanelEl) return;
-          const selKey = this.selectedStatUpgradeKey;
-          const uDef = selKey ? statDefs.find((u) => u.key === selKey) : null;
-          if (!uDef) {
-            sidePanelEl.style.display = 'none';
-            sidePanelEl.innerHTML = '';
-            return;
+            `;
+            upListEl.appendChild(item);
           }
-          const curTier = tankUp[uDef.key] || 0;
-          const maxed = curTier >= uDef.maxTier;
-          const cost = maxed ? 0 : (uDef.costs[curTier] || 0);
-          const canAfford = this.saveData.infiniteCoins || this.saveData.coins >= cost;
-          let sidePips = '';
-          for (let i = 0; i < uDef.maxTier; i++) {
-            sidePips += i < curTier ? '<div class="tp-pip filled"></div>' : '<div class="tp-pip"></div>';
-          }
-          sidePanelEl.innerHTML = `
-            <div class="tp-side-panel-head">
-              <div class="tp-side-panel-title">${uDef.name}</div>
-              <button type="button" class="tp-side-panel-close" id="btn-close-upgrade-side" title="Close">✕</button>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <span class="tp-side-panel-tier">TIER ${curTier} / ${uDef.maxTier}</span>
-              <div class="tp-pips">${sidePips}</div>
-            </div>
-            <div class="tp-side-panel-stats">
-              <div class="tp-side-panel-row"><span>Current Bonus</span><strong>${uDef.formatVal(baseTs, curTier)}</strong></div>
-              ${!maxed ? `<div class="tp-side-panel-row"><span>Next Upgrade</span><strong>${uDef.formatStep()}</strong></div>` : `<div class="tp-side-panel-row"><span>Status</span><strong>MAX TIER</strong></div>`}
-            </div>
-            ${maxed ? `<span class="tp-maxed-badge" style="text-align:center;">MAXED ✓</span>` : `
-              <button type="button" class="btn btn-sm btn-gold" id="btn-side-panel-upgrade" ${!isUnlocked || !canAfford ? 'disabled' : ''}>
-                UPGRADE (${cost} <svg class="voxel-pickup-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" style="display:inline-block; vertical-align:-1px;"><rect x="3" y="13" width="11" height="2" fill="#7a5500"/><rect x="13" y="3" width="2" height="11" fill="#996b00"/><rect x="13" y="13" width="2" height="2" fill="#5c3f00"/><rect x="1" y="1" width="12" height="12" fill="#ffcc22"/><rect x="2" y="2" width="10" height="10" fill="#fff08a"/><rect x="4" y="4" width="6" height="6" fill="#e0a800"/><rect x="5" y="4" width="3" height="4" fill="#fff5b5"/></svg>)
-              </button>
-            `}
-          `;
-          sidePanelEl.style.display = 'flex';
-          const closeBtn = sidePanelEl.querySelector('#btn-close-upgrade-side');
-          if (closeBtn) {
-            closeBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              window.BTW.Audio.uiClick();
-              this.selectedStatUpgradeKey = null;
-              this.renderHangarUI();
-            });
-          }
-          const sideUpBtn = sidePanelEl.querySelector('#btn-side-panel-upgrade');
-          if (sideUpBtn) {
-            sideUpBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              this.buyTankStatUpgrade(def.id, uDef.key);
-            });
-          }
-        };
-
-        for (const uDef of statDefs) {
-          const curTier = tankUp[uDef.key] || 0;
-          const maxed = curTier >= uDef.maxTier;
-          const cost = maxed ? 0 : (uDef.costs[curTier] || 0);
-          const canAfford = this.saveData.infiniteCoins || this.saveData.coins >= cost;
-
-          let pipsHtml = '';
-          for (let i = 0; i < uDef.maxTier; i++) {
-            pipsHtml += i < curTier ? '<div class="tp-pip filled"></div>' : '<div class="tp-pip"></div>';
-          }
-
-          const sidePanelEl = document.getElementById('tp-upgrade-side-panel');
-          if (sidePanelEl) {
-            sidePanelEl.style.display = 'none';
-            sidePanelEl.innerHTML = '';
-          }
-
-          const item = document.createElement('div');
-          item.className = 'upgrade-row tp-part-card';
-          item.style.display = 'flex';
-          item.style.cursor = (isUnlocked && !maxed && canAfford) ? 'pointer' : 'default';
-          if (!isUnlocked || (!maxed && !canAfford)) {
-            item.style.opacity = '0.72';
-          }
-          item.innerHTML = `
-            <div class="tp-part-info">
-              <div class="tp-part-name">${uDef.name}</div>
-              <div class="tp-archetype-tag">TIER ${curTier} / ${uDef.maxTier}</div>
-              <div class="tp-part-model">
-                <div class="tp-pips">${pipsHtml}</div>
-              </div>
-            </div>
-            <div class="tp-part-deltas tp-part-delta" style="text-align:right; align-items:flex-end;">
-              <div class="tp-delta-line"><span class="tp-delta-tag">NOW</span> ${uDef.formatVal(baseTs, curTier)}</div>
-              ${!maxed ? `<div class="tp-delta-line"><span class="tp-delta-tag">NEXT</span><span class="tp-delta-next">${uDef.formatStep()}</span></div>` : ''}
-              <div class="tp-delta-line" style="margin-top:2px;">
-                ${maxed
-                  ? `<span class="tp-maxed-badge">MAXED ✓</span>`
-                  : `<span style="color:${canAfford ? '#ffd54f' : '#94a3b8'}; font-weight:800; display:inline-flex; align-items:center; gap:4px;">${cost} <svg class="voxel-pickup-icon" width="12" height="12" viewBox="0 0 16 16" fill="none"><rect x="3" y="13" width="11" height="2" fill="#7a5500"/><rect x="13" y="3" width="2" height="11" fill="#996b00"/><rect x="13" y="13" width="2" height="2" fill="#5c3f00"/><rect x="1" y="1" width="12" height="12" fill="#ffcc22"/><rect x="2" y="2" width="10" height="10" fill="#fff08a"/><rect x="4" y="4" width="6" height="6" fill="#e0a800"/><rect x="5" y="4" width="3" height="4" fill="#fff5b5"/></svg></span>`}
-              </div>
-            </div>
-          `;
-
-          item.addEventListener('click', () => {
-            if (!isUnlocked || maxed || !canAfford) return;
-            this.buyTankStatUpgrade(def.id, uDef.key);
-          });
-          upListEl.appendChild(item);
         }
       } else {
+        if (upHeaderEl) upHeaderEl.style.display = 'none';
+        if (upCardBoxEl) upCardBoxEl.style.display = 'none';
+        if (upListEl) {
+          upListEl.style.display = 'none';
+          upListEl.innerHTML = '';
+        }
         const sp = document.getElementById('tp-upgrade-side-panel');
         if (sp) sp.style.display = 'none';
       }
@@ -5025,6 +5063,27 @@ window.BTW = window.BTW || {};
       return out;
     },
 
+    showAiUpgradePopup(title, subtitle, accentColor = '#4cd964') {
+      const tab = document.getElementById('hud-ai-upgrade-tab');
+      if (!tab) return;
+      const accentEl = document.getElementById('hud-ai-upgrade-accent');
+      const titleEl = document.getElementById('hud-ai-upgrade-title');
+      const subEl = document.getElementById('hud-ai-upgrade-sub');
+      const kickerEl = tab.querySelector('.hud-ai-upgrade-kicker');
+      if (accentEl) accentEl.style.background = accentColor;
+      if (kickerEl) kickerEl.style.color = accentColor;
+      if (titleEl) titleEl.textContent = title;
+      if (subEl) subEl.textContent = subtitle;
+      tab.classList.add('visible');
+      if (window.BTW && window.BTW.Audio && typeof window.BTW.Audio.upgrade === 'function') {
+        window.BTW.Audio.upgrade();
+      }
+      if (this._aiUpgradePopupTimer) clearTimeout(this._aiUpgradePopupTimer);
+      this._aiUpgradePopupTimer = setTimeout(() => {
+        tab.classList.remove('visible');
+      }, 3800);
+    },
+
     recordAiTankStat(statKey, amount = 1, shouldSave = false) {
       if (!this.saveData || !this.sim || this.sim.isSimulator) return;
       const p = this.sim.player;
@@ -5032,7 +5091,24 @@ window.BTW = window.BTW || {};
       const add = Math.round(Number(amount) || 0);
       if (add <= 0) return;
       const rec = this.getAiTankStatsRecord(p.def.id);
-      rec[statKey] = (Number(rec[statKey]) || 0) + add;
+      const prevVal = Number(rec[statKey]) || 0;
+      const newVal = prevVal + add;
+      rec[statKey] = newVal;
+
+      const masteryDefs = (window.BTW.Data && window.BTW.Data.AI_TANK_MASTERY_UPGRADES) || [];
+      const mDef = masteryDefs.find((m) => m.statKey === statKey);
+      if (mDef) {
+        const prevTier = this.getAiTankMasteryTier(prevVal, mDef.thresholds).tier;
+        const newTier = this.getAiTankMasteryTier(newVal, mDef.thresholds).tier;
+        if (newTier > prevTier) {
+          this.showAiUpgradePopup(
+            `${mDef.name} • TIER ${newTier}`,
+            `${mDef.formatBonus(newTier)} (${mDef.upgradeLabel})`,
+            mDef.color || '#4cd964'
+          );
+        }
+      }
+
       if (shouldSave) {
         this.save();
       } else {
@@ -5114,13 +5190,18 @@ window.BTW = window.BTW || {};
         }
       }
       if (this.sim && this.sim.player && this.sim.player.def && this.sim.player.def.unlockKills) {
-        const pid = this.sim.player.def.id;
+        const pDef = this.sim.player.def;
+        const pid = pDef.id;
         if (!this.saveData.aiTankUseKills || typeof this.saveData.aiTankUseKills !== 'object') {
           this.saveData.aiTankUseKills = {};
         }
-        this.saveData.aiTankUseKills[pid] = (this.saveData.aiTankUseKills[pid] || 0) + 1;
-        const rec = this.getAiTankStatsRecord(pid);
-        rec.kills = (Number(rec.kills) || 0) + 1;
+        const prevUseKills = this.saveData.aiTankUseKills[pid] || 0;
+        const newUseKills = prevUseKills + 1;
+        this.saveData.aiTankUseKills[pid] = newUseKills;
+        if (pDef.specialUpgrade && newUseKills === (pDef.specialUpgrade.reqKills || 25)) {
+          this.showAiUpgradePopup(pDef.specialUpgrade.name, 'Special Upgrade Ready!', '#fbbf24');
+        }
+        this.recordAiTankStat('kills', 1, true);
       }
       this.save();
       if (this.sim && this.sim.trialTank) {
@@ -7763,6 +7844,9 @@ window.BTW = window.BTW || {};
         if (!this.simulator) this.simulator = new window.BTW.BattleSimulator(this);
         this.simulator.update(dt);
         this.simulator.render3D(window.BTW.Renderer3D);
+        if (typeof this.simulator.renderOverlay2D === 'function') {
+          this.simulator.renderOverlay2D(this.fxCtx, window.BTW.Renderer3D);
+        }
       } else if (this.state === 'playing') {
         // Update network sync
         if (this.net) this.net.update(dt);
@@ -7798,9 +7882,9 @@ window.BTW = window.BTW || {};
         this.menuTurretAngle += diff * Math.min(1, dt * this.menuTurretSpeed);
       }
       const R = window.BTW.Renderer3D;
-      const camTargetX = this.state === 'hangar' ? 1.45 : 0;
-      const camTargetY = this.state === 'hangar' ? 0.35 : 0.35;
-      const camEyeX = this.state === 'hangar' ? 1.45 : 0;
+      const camTargetX = 0;
+      const camTargetY = 0.35;
+      const camEyeX = 0;
       const camEyeY = this.state === 'hangar' ? 3.35 : 3.05;
       const camEyeZ = this.state === 'hangar' ? 4.85 : 4.45;
       R.beginFrame([camEyeX, camEyeY, camEyeZ], [camTargetX, camTargetY, 0], 42, 'hangar', {
@@ -9133,33 +9217,50 @@ window.BTW = window.BTW || {};
         }
       }
 
-      // Sniper Tank Lock-On Charge Bar, Cover Salvo Pips & Sightline
+      // Sniper Tank Lock-On Charge Bar, Ammo Bar, Sightline & Red Crosshair Reticle
       if (sim.player && !sim.player.dead && !sim.player.downed) {
         const spTank = sim.player;
         const wType = (spTank.def && spTank.def.weaponType) || '';
         if (wType === 'sniper_rifle') {
-          const inCov = typeof sim.isTankInCover === 'function' ? sim.isTankInCover(spTank) : false;
+          const hasOpenLock = !!(spTank.specialUpgradeId === 'sniper_open_lock' || (spTank.effects && spTank.effects.has('Exposed Lock-On')));
+          const inCov = (typeof sim.isTankInCover === 'function' ? sim.isTankInCover(spTank) : false) || hasOpenLock;
+          const isLocked = !!(spTank.sniperLockedTarget && !spTank.sniperLockedTarget.dead);
           const sp = R.worldToScreen(spTank.x, 1.15, spTank.z);
           if (sp) {
-            const bw = 46;
+            const bw = 48;
             const bh = 6;
             const bx = sp.x - bw / 2;
             const by = sp.y - bh / 2;
-            if (inCov) {
-              const shotsLeft = spTank.sniperCoverShotsLeft !== undefined ? spTank.sniperCoverShotsLeft : 10;
-              const pipW = 4;
-              const gap = 1;
-              const totalW = 10 * pipW + 9 * gap;
-              const px0 = sp.x - totalW / 2;
-              for (let i = 0; i < 10; i++) {
-                ctx.fillStyle = i < shotsLeft ? '#34d399' : 'rgba(30, 41, 59, 0.85)';
-                ctx.fillRect(px0 + i * (pipW + gap), by - 4, pipW, 4);
+            if (inCov || spTank.sniperOpenLocked || isLocked) {
+              if (inCov) {
+                const maxShots = 15;
+                const shotsLeft = spTank.sniperCoverShotsLeft !== undefined ? spTank.sniperCoverShotsLeft : maxShots;
+                const pipW = 2.4;
+                const gap = 0.8;
+                const totalW = maxShots * pipW + (maxShots - 1) * gap;
+                const px0 = sp.x - totalW / 2;
+                ctx.fillStyle = 'rgba(0,0,0,0.72)';
+                ctx.fillRect(px0 - 2, by - 6, totalW + 4, 6);
+                for (let i = 0; i < maxShots; i++) {
+                  ctx.fillStyle = i < shotsLeft ? '#34d399' : 'rgba(51, 65, 85, 0.85)';
+                  ctx.fillRect(px0 + i * (pipW + gap), by - 5, pipW, 4);
+                }
+                const maxCd = shotsLeft <= 0 ? 3.0 : Math.max(0.4, spTank.lastFireCooldown || 0.4);
+                const cdPct = Math.max(0, Math.min(1, 1 - ((spTank.sniperCoverTimer || 0) / maxCd)));
+                ctx.fillStyle = 'rgba(0,0,0,0.78)';
+                ctx.fillRect(bx - 1, by + 2, bw + 2, 5);
+                ctx.fillStyle = (spTank.sniperCoverTimer || 0) > 0.45 ? '#fbbf24' : (shotsLeft > 0 ? '#10b981' : '#f59e0b');
+                ctx.fillRect(bx, by + 3, bw * cdPct, 3);
+              } else {
+                const maxCd = Math.max(0.2, spTank.lastFireCooldown || (1.0 / Math.max(0.2, spTank.fireRate || 1.75)));
+                const cdPct = Math.max(0, Math.min(1, 1 - ((spTank.sniperCoverTimer || 0) / maxCd)));
+                ctx.fillStyle = 'rgba(0,0,0,0.78)';
+                ctx.fillRect(bx - 1, by - 2, bw + 2, 7);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.fillRect(bx, by - 1, bw, 5);
+                ctx.fillStyle = (spTank.sniperCoverTimer || 0) > 0.65 ? '#fbbf24' : '#34d399';
+                ctx.fillRect(bx, by - 1, bw * cdPct, 5);
               }
-              const cdPct = Math.max(0, Math.min(1, 1 - ((spTank.sniperCoverTimer || 0) / 1.0)));
-              ctx.fillStyle = 'rgba(0,0,0,0.75)';
-              ctx.fillRect(bx - 1, by + 2, bw + 2, 5);
-              ctx.fillStyle = shotsLeft > 0 ? '#10b981' : '#f59e0b';
-              ctx.fillRect(bx, by + 3, bw * cdPct, 3);
             } else if ((spTank.sniperCharge || 0) > 0) {
               const pct = Math.max(0, Math.min(1, spTank.sniperCharge / 3.0));
               ctx.fillStyle = 'rgba(0,0,0,0.78)';
@@ -9170,19 +9271,52 @@ window.BTW = window.BTW || {};
               ctx.fillRect(bx, by, bw * pct, bh);
             }
           }
-          if (spTank.sniperLockedTarget && !spTank.sniperLockedTarget.dead && ((spTank.sniperCharge || 0) > 0 || inCov)) {
+          const activeTarget = (spTank.sniperCoverTarget && !spTank.sniperCoverTarget.dead)
+            ? spTank.sniperCoverTarget
+            : ((spTank.sniperLockedTarget && !spTank.sniperLockedTarget.dead) ? spTank.sniperLockedTarget : null);
+          const isActivelyLocked = !!(spTank.sniperCoverTarget && !spTank.sniperCoverTarget.dead);
+          if (activeTarget && (isActivelyLocked || (spTank.sniperCharge || 0) > 0 || inCov || spTank.sniperOpenLocked)) {
             const s1 = R.worldToScreen(spTank.x, 0.48, spTank.z);
-            const s2 = R.worldToScreen(spTank.sniperLockedTarget.x, 0.48, spTank.sniperLockedTarget.z);
-            if (s1 && s2) {
-              const isLockedSight = (spTank.sniperCharge || 0) >= 2.65 || (inCov && (spTank.sniperCoverTimer || 0) <= 0.35);
+            const s2 = R.worldToScreen(activeTarget.x, 0.48, activeTarget.z);
+            if (s2) {
+              const isLockedSight = isActivelyLocked || (spTank.sniperCharge || 0) >= 2.65;
               ctx.save();
-              ctx.strokeStyle = isLockedSight ? 'rgba(239, 68, 68, 0.75)' : 'rgba(34, 197, 94, 0.6)';
-              ctx.lineWidth = isLockedSight ? 2.0 : 1.6;
-              ctx.setLineDash([5, 4]);
-              ctx.beginPath();
-              ctx.moveTo(s1.x, s1.y);
-              ctx.lineTo(s2.x, s2.y);
-              ctx.stroke();
+              if (s1) {
+                ctx.strokeStyle = isLockedSight ? 'rgba(239, 68, 68, 0.78)' : 'rgba(34, 197, 94, 0.6)';
+                ctx.lineWidth = isLockedSight ? 2.0 : 1.6;
+                ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(s1.x, s1.y);
+                ctx.lineTo(s2.x, s2.y);
+                ctx.stroke();
+              }
+
+              // Red crosshair circle with 4 ticks on the locked-on enemy tank
+              if (isActivelyLocked) {
+                const r = 18;
+                const tickIn = r - 5;
+                const tickOut = r + 7;
+                ctx.setLineDash([]);
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+                ctx.lineWidth = 4.0;
+                ctx.beginPath();
+                ctx.arc(s2.x, s2.y, r, 0, Math.PI * 2);
+                ctx.moveTo(s2.x, s2.y - tickOut); ctx.lineTo(s2.x, s2.y - tickIn);
+                ctx.moveTo(s2.x, s2.y + tickIn); ctx.lineTo(s2.x, s2.y + tickOut);
+                ctx.moveTo(s2.x - tickOut, s2.y); ctx.lineTo(s2.x - tickIn, s2.y);
+                ctx.moveTo(s2.x + tickIn, s2.y); ctx.lineTo(s2.x + tickOut, s2.y);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.arc(s2.x, s2.y, r, 0, Math.PI * 2);
+                ctx.moveTo(s2.x, s2.y - tickOut); ctx.lineTo(s2.x, s2.y - tickIn);
+                ctx.moveTo(s2.x, s2.y + tickIn); ctx.lineTo(s2.x, s2.y + tickOut);
+                ctx.moveTo(s2.x - tickOut, s2.y); ctx.lineTo(s2.x - tickIn, s2.y);
+                ctx.moveTo(s2.x + tickIn, s2.y); ctx.lineTo(s2.x + tickOut, s2.y);
+                ctx.stroke();
+              }
               ctx.restore();
             }
           }

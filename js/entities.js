@@ -776,6 +776,29 @@ window.BTW = window.BTW || {};
       return { x: px, z: pz };
     }
 
+    applyDraftAllyRoundDecay() {
+      if (!this.isSurvivalDraft || !Array.isArray(this.allies) || this.allies.length === 0) return;
+      const living = this.allies.filter((a) => a && !a.dead);
+      if (living.length === 0) return;
+      const bracket = Math.max(0, Math.floor((living.length - 1) / 10));
+      const decayPct = Math.min(0.25, 0.01 * Math.pow(2, bracket));
+      const pctLabel = Math.round(decayPct * 100);
+      for (const a of living) {
+        if (!a.originalMaxHp) a.originalMaxHp = a.maxHp || 100;
+        const loss = Math.max(1, Math.round(a.originalMaxHp * decayPct));
+        a.maxHp = Math.max(0, (a.maxHp || 0) - loss);
+        a.hp = Math.min(a.hp || 0, a.maxHp);
+        if (a.maxHp <= 0) {
+          a.maxHp = 0;
+          a.hp = 0;
+          a.dead = true;
+          this.addTextPopup(a.x, a.z, 'RETIRED!', '#f87171');
+        } else {
+          this.addTextPopup(a.x, a.z, `-${pctLabel}% MAX HP`, '#fbbf24');
+        }
+      }
+    }
+
     spawnDraftAlly(draftDef) {
       if (!draftDef) return null;
       if (!this.allies) this.allies = [];
@@ -804,6 +827,7 @@ window.BTW = window.BTW || {};
         treadTimer: 0,
         hp: draftDef.hp,
         maxHp: draftDef.maxHp || draftDef.hp,
+        originalMaxHp: draftDef.maxHp || draftDef.hp,
         damage: draftDef.damage || 0,
         secondaryDamage: draftDef.secondaryDamage || 0,
         secondaryFireRate: draftDef.secondaryFireRate || 0,
@@ -4079,6 +4103,11 @@ window.BTW = window.BTW || {};
         }
 
         if (!tank.isPlayer && !tank.isTeammate && !tank.isAlly && tank.team !== 'player') {
+          if (shooterTank === this.player && this.player && this.player.def && this.player.def.weaponType === 'sniper_rifle') {
+            this.player.sniperKillGraceTimer = 1.0;
+            if (this.player.sniperCoverTarget === tank) this.player.sniperCoverTarget = null;
+            if (this.player.sniperLockedTarget === tank) this.player.sniperLockedTarget = null;
+          }
           if ((!hitOpts || !hitOpts.isExplosionII) && shooterTank && shooterTank.effects && shooterTank.effects.has('Explosion II')) {
             const blastDmg = Math.max(1, amount || 10);
             const pool = this.isSimulator ? (this.simTanks || this.enemies) : this.enemies;
@@ -6164,6 +6193,7 @@ window.BTW = window.BTW || {};
           p.secondaryFireCooldown = Math.max(0, p.secondaryFireCooldown - dt * coolRate);
         }
         if (p.ramCooldown > 0) p.ramCooldown = Math.max(0, p.ramCooldown - dt);
+        if (p.sniperKillGraceTimer > 0) p.sniperKillGraceTimer = Math.max(0, p.sniperKillGraceTimer - dt);
 
         if (!p.downed) {
           const teamSpd = this.getTeamBuff ? this.getTeamBuff(p, 'speedMult') : 1.0;
@@ -6181,8 +6211,12 @@ window.BTW = window.BTW || {};
             }
           }
 
+          const wType = (p.def && p.def.weaponType) || 'cannon';
           if (isTankFixedHull(p)) {
             p.turretAngle = p.bodyAngle;
+          } else if (wType === 'sniper_rifle' && p.sniperLockedTarget && !p.sniperLockedTarget.dead && !input.fireJustPressed) {
+            const lockAng = Math.atan2(p.sniperLockedTarget.z - p.z, p.sniperLockedTarget.x - p.x);
+            p.turretAngle = rotateToward(p.turretAngle, lockAng, 14.0 * dt);
           } else if (input.aimActive) {
             const desiredTurret = Math.atan2(input.aimWorldZ - p.z, input.aimWorldX - p.x);
             if (input.fireJustPressed) {
@@ -6191,8 +6225,6 @@ window.BTW = window.BTW || {};
               p.turretAngle = rotateToward(p.turretAngle, desiredTurret, 14.0 * dt);
             }
           }
-
-          const wType = p.def.weaponType || 'cannon';
           if (wType === 'detonator_cannon' || wType === 'splitter_cannon') {
             if (p.activeDetonatorBullet && (p.activeDetonatorBullet.life <= 0 || p.activeDetonatorBullet.detonated)) {
               p.activeDetonatorBullet = null;
@@ -6283,9 +6315,9 @@ window.BTW = window.BTW || {};
             const targetPool = this.isDuel
               ? Array.from((this.remotePlayers || new Map()).values()).filter((t) => t && !t.dead && !t.downed)
               : (this.enemies || []).filter((t) => t && !t.dead);
-            // Pick target closest to cursor (or nearest uncovered target when in cover)
+            // Pick target closest to cursor (or nearest uncovered target along aim/in range)
             let aimTarget = null;
-            let bestCursorD = 2.6;
+            let bestCursorD = 3.2;
             for (const t of targetPool) {
               const dc = Math.hypot(t.x - input.aimWorldX, t.z - input.aimWorldZ);
               if (dc < bestCursorD) {
@@ -6296,49 +6328,72 @@ window.BTW = window.BTW || {};
             if (inCov) {
               if (p.sniperCoverShotsLeft === undefined) p.sniperCoverShotsLeft = 15;
               if (p.sniperCoverTimer === undefined) p.sniperCoverTimer = 0;
-              if (p.sniperTargetSwitches === undefined) p.sniperTargetSwitches = 0;
+              if (p.sniperKillGraceTimer === undefined) p.sniperKillGraceTimer = 0;
+
               if (p.sniperCoverShotsLeft <= 0) {
                 p.sniperCoverTimer -= dt;
                 if (p.sniperCoverTimer <= 0) {
                   p.sniperCoverShotsLeft = 15;
                   p.sniperCoverTimer = 0;
-                  p.sniperTargetSwitches = 0;
                   p.sniperCoverTarget = null;
+                  p.sniperLockedTarget = null;
                 }
               } else {
                 p.sniperCoverTimer = Math.max(0, p.sniperCoverTimer - dt);
-                let lockTarget = (aimTarget && !this.isTargetBehindCover(p, aimTarget)) ? aimTarget : null;
-                if (!lockTarget && p.sniperCoverTarget && !p.sniperCoverTarget.dead && !this.isTargetBehindCover(p, p.sniperCoverTarget)) {
-                  lockTarget = p.sniperCoverTarget;
+                if (p.sniperCoverTarget && (p.sniperCoverTarget.dead || this.isTargetBehindCover(p, p.sniperCoverTarget))) {
+                  p.sniperCoverTarget = null;
                 }
-                if (!lockTarget) {
-                  let minTD = 24.0;
-                  for (const t of targetPool) {
-                    const d = Math.hypot(t.x - p.x, t.z - p.z);
-                    if (d < minTD && !this.isTargetBehindCover(p, t)) {
-                      minTD = d;
-                      lockTarget = t;
+
+                // Tapping on an enemy acquires or switches target
+                if (input.fireJustPressed && aimTarget) {
+                  if (this.isTargetBehindCover(p, aimTarget)) {
+                    this.addTextPopup(p.x, p.z - 0.3, 'TARGET IN COVER!', '#f87171');
+                  } else if (aimTarget !== p.sniperCoverTarget) {
+                    const hadPrevTarget = !!p.sniperCoverTarget;
+                    p.sniperCoverTarget = aimTarget;
+                    if (hadPrevTarget) {
+                      if (p.sniperKillGraceTimer > 0) {
+                        p.sniperKillGraceTimer = 0;
+                        p.sniperCoverTimer = Math.min(p.sniperCoverTimer, 0.1);
+                        this.addTextPopup(p.x, p.z - 0.35, 'KILL RETARGET!', '#4cd964');
+                      } else {
+                        p.sniperCoverTimer = 2.0;
+                        p.fireCooldown = 2.0;
+                        p.lastFireCooldown = 2.0;
+                        this.addTextPopup(p.x, p.z - 0.35, 'SWITCHING TARGET (2s)', '#fbbf24');
+                      }
+                    } else if (p.sniperKillGraceTimer > 0) {
+                      p.sniperKillGraceTimer = 0;
+                      p.sniperCoverTimer = Math.min(p.sniperCoverTimer, 0.1);
+                      this.addTextPopup(p.x, p.z - 0.35, 'KILL RETARGET!', '#4cd964');
+                    }
+                  }
+                } else if (!p.sniperCoverTarget && (input.firing || input.fireJustPressed)) {
+                  // Initial lock acquisition when holding/tapping fire without a current lock
+                  let lockTarget = (aimTarget && !this.isTargetBehindCover(p, aimTarget)) ? aimTarget : null;
+                  if (!lockTarget) {
+                    let minTD = 24.0;
+                    for (const t of targetPool) {
+                      const d = Math.hypot(t.x - p.x, t.z - p.z);
+                      if (d < minTD && !this.isTargetBehindCover(p, t)) {
+                        minTD = d;
+                        lockTarget = t;
+                      }
+                    }
+                  }
+                  if (lockTarget) {
+                    p.sniperCoverTarget = lockTarget;
+                    if (p.sniperKillGraceTimer > 0) {
+                      p.sniperKillGraceTimer = 0;
                     }
                   }
                 }
-                if (lockTarget && p.sniperCoverTarget && lockTarget !== p.sniperCoverTarget) {
-                  p.sniperTargetSwitches = (p.sniperTargetSwitches || 0) + 1;
-                  if (p.sniperTargetSwitches > 2) {
-                    p.sniperCoverShotsLeft = 0;
-                    p.sniperCoverTimer = 3.0;
-                    p.sniperTargetSwitches = 0;
-                    p.sniperCoverTarget = null;
-                    p.sniperLockedTarget = null;
-                    this.addTextPopup(p.x, p.z - 0.35, 'RELOCKING!', '#fbbf24');
-                    lockTarget = null;
-                  } else {
-                    p.sniperCoverTarget = lockTarget;
-                  }
-                } else if (lockTarget && !p.sniperCoverTarget) {
-                  p.sniperCoverTarget = lockTarget;
-                }
+
+                const lockTarget = p.sniperCoverTarget;
                 p.sniperLockedTarget = lockTarget;
-                if ((input.firing || input.fireJustPressed) && p.sniperCoverTimer <= 0 && lockTarget) {
+
+                // Keep tracking & firing shots even after letting go once locked on
+                if (lockTarget && p.sniperCoverTimer <= 0) {
                   const tx = lockTarget.x;
                   const tz = lockTarget.z;
                   p.turretAngle = Math.atan2(tz - p.z, tx - p.x);
@@ -6347,39 +6402,105 @@ window.BTW = window.BTW || {};
                   p.sniperCoverShotsLeft--;
                   p.sniperCoverTimer = p.sniperCoverShotsLeft > 0 ? 0.4 : 3.0;
                   if (p.sniperCoverShotsLeft <= 0) {
-                    p.sniperTargetSwitches = 0;
                     p.sniperCoverTarget = null;
+                    p.sniperLockedTarget = null;
                   }
                   p.fireCooldown = p.sniperCoverTimer;
                   p.lastFireCooldown = p.sniperCoverTimer;
-                } else if (input.fireJustPressed && !lockTarget && aimTarget && this.isTargetBehindCover(p, aimTarget)) {
-                  this.addTextPopup(p.x, p.z - 0.3, 'TARGET IN COVER!', '#f87171');
                 }
               }
               p.sniperCharge = 0;
             } else {
-              p.sniperCoverShotsLeft = 15;
-              p.sniperCoverTimer = 0;
-              p.sniperTargetSwitches = 0;
-              p.sniperCoverTarget = null;
-              const blockedAim = aimTarget && this.isTargetBehindCover(p, aimTarget);
-              p.sniperLockedTarget = (!blockedAim && aimTarget) ? aimTarget : null;
-              if (input.firing) {
-                if (blockedAim) {
-                  p.sniperCharge = 0;
-                  if (input.fireJustPressed) this.addTextPopup(p.x, p.z - 0.3, 'TARGET IN COVER!', '#f87171');
-                } else {
-                  p.sniperCharge = Math.min(3.0, (p.sniperCharge || 0) + dt * (p.inCoverBuff ? 2.0 : 1.0));
-                  if (p.sniperCharge >= 3.0) {
-                    p.sniperCharge = 0;
-                    const tx = aimTarget ? aimTarget.x : input.aimWorldX;
-                    const tz = aimTarget ? aimTarget.z : input.aimWorldZ;
-                    this.fireTankWeapon(p, tx, tz, { slot: 'primary', sniperTarget: aimTarget || null });
-                    this.emitFireNet(p, tx, tz, 'primary', null);
+              if (!p.sniperOpenLocked && p.sniperCoverTarget && !p.sniperCoverTarget.dead && !this.isTargetBehindCover(p, p.sniperCoverTarget)) {
+                p.sniperOpenLocked = true;
+              }
+              if (p.sniperOpenLocked) {
+                p.sniperCoverTimer = Math.max(0, (p.sniperCoverTimer || 0) - dt);
+                if (p.sniperCoverTarget && (p.sniperCoverTarget.dead || this.isTargetBehindCover(p, p.sniperCoverTarget))) {
+                  p.sniperCoverTarget = null;
+                  p.sniperLockedTarget = null;
+                  p.sniperOpenLocked = false;
+                } else if (input.fireJustPressed && aimTarget) {
+                  if (this.isTargetBehindCover(p, aimTarget)) {
+                    this.addTextPopup(p.x, p.z - 0.3, 'TARGET IN COVER!', '#f87171');
+                  } else if (aimTarget !== p.sniperCoverTarget) {
+                    p.sniperCoverTarget = aimTarget;
+                    if (p.sniperKillGraceTimer > 0) {
+                      p.sniperKillGraceTimer = 0;
+                      p.sniperCoverTimer = Math.min(p.sniperCoverTimer, 0.1);
+                      this.addTextPopup(p.x, p.z - 0.35, 'KILL RETARGET!', '#4cd964');
+                    } else {
+                      p.sniperCoverTimer = 2.0;
+                      p.fireCooldown = 2.0;
+                      p.lastFireCooldown = 2.0;
+                      this.addTextPopup(p.x, p.z - 0.35, 'SWITCHING TARGET (2s)', '#fbbf24');
+                    }
                   }
                 }
+                const lockTarget = p.sniperCoverTarget;
+                p.sniperLockedTarget = lockTarget;
+                if (lockTarget && p.sniperCoverTimer <= 0) {
+                  const tx = lockTarget.x;
+                  const tz = lockTarget.z;
+                  p.turretAngle = Math.atan2(tz - p.z, tx - p.x);
+                  this.fireTankWeapon(p, tx, tz, { slot: 'primary', sniperTarget: lockTarget });
+                  this.emitFireNet(p, tx, tz, 'primary', null);
+                  const cd = 1.0 / Math.max(0.2, p.fireRate || 1.75);
+                  p.sniperCoverTimer = cd;
+                  p.fireCooldown = cd;
+                  p.lastFireCooldown = cd;
+                }
               } else {
-                p.sniperCharge = 0;
+                p.sniperCoverShotsLeft = 15;
+                p.sniperCoverTimer = 0;
+                const blockedAim = aimTarget && this.isTargetBehindCover(p, aimTarget);
+                if (input.fireJustPressed && aimTarget && !blockedAim && p.sniperKillGraceTimer > 0) {
+                  p.sniperKillGraceTimer = 0;
+                  p.sniperCoverTarget = aimTarget;
+                  p.sniperLockedTarget = aimTarget;
+                  p.sniperOpenLocked = true;
+                  p.sniperCoverTimer = 0;
+                  p.sniperCharge = 0;
+                  this.addTextPopup(p.x, p.z - 0.35, 'KILL RETARGET!', '#4cd964');
+                } else {
+                  p.sniperLockedTarget = (!blockedAim && aimTarget) ? aimTarget : null;
+                  if (input.firing) {
+                    if (blockedAim) {
+                      p.sniperCharge = 0;
+                      if (input.fireJustPressed) this.addTextPopup(p.x, p.z - 0.3, 'TARGET IN COVER!', '#f87171');
+                    } else {
+                      p.sniperCharge = Math.min(3.0, (p.sniperCharge || 0) + dt * (p.inCoverBuff ? 2.0 : 1.0));
+                      if (p.sniperCharge >= 3.0) {
+                        p.sniperCharge = 0;
+                        let lockTgt = aimTarget;
+                        if (!lockTgt) {
+                          let minTD = 24.0;
+                          for (const t of targetPool) {
+                            const d = Math.hypot(t.x - p.x, t.z - p.z);
+                            if (d < minTD && !this.isTargetBehindCover(p, t)) {
+                              minTD = d;
+                              lockTgt = t;
+                            }
+                          }
+                        }
+                        const tx = lockTgt ? lockTgt.x : input.aimWorldX;
+                        const tz = lockTgt ? lockTgt.z : input.aimWorldZ;
+                        if (lockTgt) {
+                          p.sniperCoverTarget = lockTgt;
+                          p.sniperLockedTarget = lockTgt;
+                          p.sniperOpenLocked = true;
+                          p.sniperCoverTimer = 1.0 / Math.max(0.2, p.fireRate || 1.75);
+                          p.fireCooldown = p.sniperCoverTimer;
+                          p.lastFireCooldown = p.sniperCoverTimer;
+                        }
+                        this.fireTankWeapon(p, tx, tz, { slot: 'primary', sniperTarget: lockTgt || null });
+                        this.emitFireNet(p, tx, tz, 'primary', null);
+                      }
+                    }
+                  } else {
+                    p.sniperCharge = 0;
+                  }
+                }
               }
             }
           } else if (wType === 'bulldozer_blade') {
@@ -6646,6 +6767,7 @@ window.BTW = window.BTW || {};
           if (!this.awaitingDraft) {
             this.awaitingDraft = true;
             this.lastDraftedForWave = this.wave;
+            this.applyDraftAllyRoundDecay();
             if (this.game && typeof this.game.openSurvivalDraftModal === 'function') {
               this.game.openSurvivalDraftModal(this.wave - 1);
             }

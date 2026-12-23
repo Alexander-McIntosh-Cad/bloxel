@@ -165,7 +165,7 @@
 
       <!-- Main Stage: Left Tank Showcase (Name & 3D Model) + Right Upgrades Panel -->
       <div class="tp-main-stage">
-        <!-- Left: Selected Tank Header, Specs, Tech Tree & Equipped List, and Unlock/Assemble Button -->
+        <!-- Left: Selected Tank Header, Specs, and Unlock/Assemble Button -->
         <div class="tp-showcase-panel">
           <div class="tp-tank-info-card">
             <div id="preview-tank-name" class="tp-tank-name">M1 ROOKIE</div>
@@ -173,6 +173,23 @@
             <div id="preview-tank-specs" class="tp-tank-specs"></div>
           </div>
 
+          <div class="tp-tank-actions">
+            <button id="btn-buy-tank" class="btn btn-gold tp-unlock-btn" style="display:none;">
+              UNLOCK TANK
+            </button>
+            <!-- Preserved hidden for compatibility -->
+            <div id="play-buttons-row" style="display:none;">
+              <button id="btn-open-campaign" style="display:none;">CAMPAIGN</button>
+              <button id="btn-start-survival" style="display:none;">SURVIVAL</button>
+              <button id="btn-open-duel" style="display:none;">1V1 DUEL</button>
+              <button id="btn-open-coop" style="display:none;">2P CO-OP</button>
+              <button id="btn-open-simulator" style="display:none;">SIMULATOR</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Tech Tree & Equipped Panel (Non-AI) / Combat Mastery (AI) -->
+        <div class="tp-upgrades-section">
           <div id="tp-left-tech-panel" class="tp-left-tech-panel" style="display:none;">
             <button id="btn-open-tech-tree" class="btn btn-sm btn-blue tt-open-btn" title="Open Visual Tech Tree" aria-label="Open Visual Tech Tree">
               <svg class="tt-open-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -194,23 +211,6 @@
             </div>
           </div>
 
-          <div class="tp-tank-actions">
-            <button id="btn-buy-tank" class="btn btn-gold tp-unlock-btn" style="display:none;">
-              UNLOCK TANK
-            </button>
-            <!-- Preserved hidden for compatibility -->
-            <div id="play-buttons-row" style="display:none;">
-              <button id="btn-open-campaign" style="display:none;">CAMPAIGN</button>
-              <button id="btn-start-survival" style="display:none;">SURVIVAL</button>
-              <button id="btn-open-duel" style="display:none;">1V1 DUEL</button>
-              <button id="btn-open-coop" style="display:none;">2P CO-OP</button>
-              <button id="btn-open-simulator" style="display:none;">SIMULATOR</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right: UPGRADES Section with Subsystem Tabs (Gun, Turret, Engine, Supplies) -->
-        <div class="tp-upgrades-section">
           <div id="tp-upgrade-side-panel" class="tp-upgrade-side-panel" style="display:none;"></div>
           <div class="tp-upgrades-header">
             <div class="tp-upgrades-title" style="margin-bottom:0;">UPGRADES</div>
@@ -431,6 +431,15 @@
 
     <!-- SCREEN 3: IN-GAME BATTLE HUD -->
     <section id="screen-hud" class="screen">
+      <!-- Left Pop-Out Tab: AI Tank Upgrade Ready -->
+      <div id="hud-ai-upgrade-tab" class="hud-ai-upgrade-tab" aria-live="polite">
+        <div id="hud-ai-upgrade-accent" class="hud-ai-upgrade-accent"></div>
+        <div class="hud-ai-upgrade-body">
+          <div class="hud-ai-upgrade-kicker">AI UPGRADE READY</div>
+          <div id="hud-ai-upgrade-title" class="hud-ai-upgrade-title">Heavy Ordnance • TIER 1</div>
+          <div id="hud-ai-upgrade-sub" class="hud-ai-upgrade-sub">+8% DMG</div>
+        </div>
+      </div>
       <!-- Top Center: Stealth Detection Bar -->
       <div id="hud-stealth-bar" class="hud-stealth-bar" style="display:none;">
         <div class="hud-stealth-label" id="hud-stealth-label">STEALTH: UNDETECTED (0 / 5)</div>
@@ -1192,6 +1201,32 @@
             <button id="dev-btn-save-local" type="button" class="btn btn-sm btn-blue">SAVE LOCAL</button>
             <button id="dev-btn-deploy-server" type="button" class="btn btn-sm btn-green">DEPLOY TO SERVER</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: COMMANDER PROGRESSION TIMELINE -->
+    <div id="modal-progression-timeline" class="modal interactive">
+      <div class="modal-card prog-modal-card">
+        <div class="prog-modal-header">
+          <div>
+            <div class="prog-modal-title">COMMANDER PROGRESSION</div>
+            <div id="prog-modal-sub" class="prog-modal-sub">COMMANDER • LEVEL 1</div>
+          </div>
+          <button id="btn-close-progression" type="button" class="btn btn-sm">CLOSE</button>
+        </div>
+        <div class="prog-xp-summary">
+          <div class="prog-xp-row">
+            <span id="prog-xp-cur-label">LVL 1</span>
+            <span id="prog-xp-num-label">0 / 180 XP</span>
+            <span id="prog-xp-next-label">LVL 2</span>
+          </div>
+          <div class="prog-xp-track">
+            <div id="prog-xp-fill" class="prog-xp-fill" style="width:0%;"></div>
+          </div>
+        </div>
+        <div class="prog-timeline-scroll" id="prog-timeline-scroll">
+          <div class="prog-timeline-track" id="prog-timeline-track"></div>
         </div>
       </div>
     </div>
