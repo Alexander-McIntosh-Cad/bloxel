@@ -369,6 +369,9 @@ window.BTW = window.BTW || {};
       
       // Update screen
       this.game.showScreen('simulator');
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => this.positionSquadSelector());
+      }
       window.BTW.Audio.uiClick();
     }
 
@@ -605,11 +608,17 @@ window.BTW = window.BTW || {};
                 <button id="tab-cat-obstacle" class="cat-btn">🧱 OBSTACLES</button>
               </div>
 
-              <div class="sim-squad-toggle-group" id="sim-squad-toggle-group" style="display:${this.selectedTeam === 'red' ? 'flex' : 'none'};" title="Select Red Squad (First tank placed in each squad is Commander)">
+              <div class="sim-squad-toggle-group" id="sim-squad-toggle-group" style="display:${this.simMode === 'squad' && this.selectedTeam === 'red' ? 'flex' : 'none'};" title="Select Red Squad (First tank placed in each squad is Commander)">
+                <div class="sim-squad-selector" id="sim-squad-selector">
+                  <svg class="sim-sq-corner tl" viewBox="0 0 12 12" fill="none"><path d="M1 11 L1 4 L4 1 L11 1" stroke="#f87171" stroke-width="2" stroke-linecap="square"/></svg>
+                  <svg class="sim-sq-corner tr" viewBox="0 0 12 12" fill="none"><path d="M1 1 L8 1 L11 4 L11 11" stroke="#f87171" stroke-width="2" stroke-linecap="square"/></svg>
+                  <svg class="sim-sq-corner bl" viewBox="0 0 12 12" fill="none"><path d="M1 1 L1 8 L4 11 L11 11" stroke="#f87171" stroke-width="2" stroke-linecap="square"/></svg>
+                  <svg class="sim-sq-corner br" viewBox="0 0 12 12" fill="none"><path d="M11 1 L11 8 L8 11 L1 11" stroke="#f87171" stroke-width="2" stroke-linecap="square"/></svg>
+                </div>
                 ${[1,2,3,4,5,6,7,8,9,10].map((n) => `<button type="button" class="sim-squad-btn ${(this.selectedSquadNum || 1) === n ? 'active-squad' : ''}" data-squad-num="${n}">${n}</button>`).join('')}
               </div>
 
-              <div class="category-toggle-group" id="sim-stance-toggle-group" style="display:${this.selectedTeam === 'blue' ? 'flex' : 'none'};" title="Defender Behavior (Blue Team in Squad Mode)">
+              <div class="category-toggle-group" id="sim-stance-toggle-group" style="display:${this.simMode === 'squad' && this.selectedTeam === 'blue' ? 'flex' : 'none'};" title="Defender Behavior (Blue Team in Squad Mode)">
                 <button id="tab-stance-hold" class="cat-btn ${this.defenderStance === 'hold' ? 'active-cat' : ''}">🛡️ HOLD</button>
                 <button id="tab-stance-patrol" class="cat-btn ${this.defenderStance === 'patrol' ? 'active-cat' : ''}">🚶 PATROL</button>
               </div>
@@ -623,6 +632,7 @@ window.BTW = window.BTW || {};
       this.renderPalette();
       this.updateCounts();
       this.attachUIEvents();
+      this.updateStanceSwitchUI();
     }
 
     renderPalette() {
@@ -763,16 +773,33 @@ window.BTW = window.BTW || {};
       this.updateStanceSwitchUI();
     }
 
+    positionSquadSelector() {
+      const sqGrp = document.getElementById('sim-squad-toggle-group');
+      const selBox = document.getElementById('sim-squad-selector');
+      if (!sqGrp || !selBox || this.simMode !== 'squad' || this.selectedTeam !== 'red') return;
+      const activeBtn = sqGrp.querySelector('.sim-squad-btn.active-squad') || sqGrp.querySelector('.sim-squad-btn');
+      if (!activeBtn || activeBtn.offsetWidth <= 0) return;
+      const pad = 4;
+      selBox.style.width = `${activeBtn.offsetWidth + pad * 2}px`;
+      selBox.style.height = `${activeBtn.offsetHeight + pad * 2}px`;
+      selBox.style.transform = `translate3d(${activeBtn.offsetLeft - pad}px, ${activeBtn.offsetTop - pad}px, 0)`;
+    }
+
     updateStanceSwitchUI() {
+      const isSquadMode = this.simMode === 'squad';
       const grp = document.getElementById('sim-stance-toggle-group');
-      if (grp) grp.style.display = this.selectedTeam === 'blue' ? 'flex' : 'none';
+      if (grp) grp.style.display = (isSquadMode && this.selectedTeam === 'blue') ? 'flex' : 'none';
       const sqGrp = document.getElementById('sim-squad-toggle-group');
       if (sqGrp) {
-        sqGrp.style.display = this.selectedTeam === 'red' ? 'flex' : 'none';
+        sqGrp.style.display = (isSquadMode && this.selectedTeam === 'red') ? 'flex' : 'none';
         sqGrp.querySelectorAll('.sim-squad-btn').forEach((b) => {
           const n = parseInt(b.dataset.squadNum, 10);
           b.classList.toggle('active-squad', n === (this.selectedSquadNum || 1));
         });
+        this.positionSquadSelector();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => this.positionSquadSelector());
+        }
       }
       const btnHold = document.getElementById('tab-stance-hold');
       const btnPatrol = document.getElementById('tab-stance-patrol');
@@ -4486,7 +4513,7 @@ window.BTW = window.BTW || {};
     }
 
     renderOverlay2D(ctx, R) {
-      if (!ctx || !R || typeof R.worldToScreen !== 'function') return;
+      if (!ctx || !R || typeof R.worldToScreen !== 'function' || this.simMode !== 'squad') return;
       const list = this.state === 'placement' ? (this.placedUnits || []) : (this.simTanks || []);
       for (const u of list) {
         if (!u || u.dead || u.team !== 'red' || !u.squadNum) continue;

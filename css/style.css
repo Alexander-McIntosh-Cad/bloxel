@@ -4375,36 +4375,65 @@ body.tab-selected-sim .mm-tab-gradient-overlay {
 
 /* Territory War Frontline Status Bar */
 .sim-squad-toggle-group {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 3px;
-  max-width: 240px;
+  gap: 18px;
+  max-width: 460px;
   overflow-x: auto;
-  padding: 2px 4px;
+  overflow-y: hidden;
+  padding: 8px 12px;
   background: rgba(15, 23, 42, 0.85);
   border: 1.5px solid #334155;
   border-radius: 6px;
 }
 
 .sim-squad-btn {
-  min-width: 24px;
-  height: 24px;
+  position: relative;
+  z-index: 2;
+  min-width: 26px;
+  height: 26px;
   padding: 0 5px;
+  font-family: 'Press Start 2P', 'Silkscreen', monospace;
   font-size: 11px;
-  font-weight: 800;
-  color: #cbd5e1;
-  background: rgba(30, 41, 59, 0.9);
-  border: 1px solid #475569;
-  border-radius: 4px;
+  line-height: 1;
+  color: #94a3b8;
+  background: transparent;
+  border: none;
   cursor: pointer;
   flex-shrink: 0;
+  transition: color 0.16s ease;
+}
+
+.sim-squad-btn:hover {
+  color: #e2e8f0;
 }
 
 .sim-squad-btn.active-squad {
-  background: #dc2626;
   color: #ffffff;
-  border-color: #fca5a5;
+  text-shadow: 0 0 8px rgba(248, 113, 113, 0.7);
 }
+
+.sim-squad-selector {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s cubic-bezier(0.22, 1, 0.36, 1), height 0.24s ease;
+}
+
+.sim-sq-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  display: block;
+}
+
+.sim-sq-corner.tl { top: 0; left: 0; }
+.sim-sq-corner.tr { top: 0; right: 0; }
+.sim-sq-corner.bl { bottom: 0; left: 0; }
+.sim-sq-corner.br { bottom: 0; right: 0; }
 
 /* Commander Progression Timeline Modal */
 .prog-modal-card {
