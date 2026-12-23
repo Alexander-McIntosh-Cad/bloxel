@@ -4360,7 +4360,7 @@ window.BTW = window.BTW || {};
 
           if (target) {
             const dist = Math.hypot(target.x - tank.x, target.z - tank.z);
-            const aimInfo = this.getLeadAimPosition(tank, target);
+            const aimInfo = this.predictTargetAim(sim, tank, target);
             const aimAng = Math.atan2(aimInfo.z - tank.z, aimInfo.x - tank.x);
             desiredLookAng = aimAng;
 
@@ -4517,7 +4517,7 @@ window.BTW = window.BTW || {};
 
           if (target) {
             const dist = Math.hypot(target.x - tank.x, target.z - tank.z);
-            const aimInfo = this.getLeadAimPosition(tank, target);
+            const aimInfo = this.predictTargetAim(sim, tank, target);
             const aimAng = Math.atan2(aimInfo.z - tank.z, aimInfo.x - tank.x);
             desiredLookAng = aimAng;
 
