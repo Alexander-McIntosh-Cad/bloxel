@@ -5,6 +5,7 @@ const path = require('path');
 const ROOT = __dirname;
 const PORT = 8080;
 const CONFIG_FILE = path.join(ROOT, 'game_config.json');
+const CUSTOM_MAPS_FILE = path.join(ROOT, 'custom_campaign_maps.json');
 const VALID_PASSCODES = new Set(['2036']);
 const lobbies = new Map();
 const LOBBY_TTL_MS = 25000;
@@ -199,6 +200,27 @@ const server = http.createServer(async (req, res) => {
       }
       console.log(`[DEV CONFIG] Server configuration reset to factory defaults by passcode '${code}'`);
       return sendJson(res, 200, { success: true, message: 'Server configuration reset to factory defaults.' });
+    }
+
+    // --- CUSTOM CAMPAIGN MAPS STORAGE ---
+    if (urlPath === '/api/campaign-maps' && req.method === 'GET') {
+      if (fs.existsSync(CUSTOM_MAPS_FILE)) {
+        try {
+          const raw = fs.readFileSync(CUSTOM_MAPS_FILE, 'utf8');
+          const parsed = JSON.parse(raw);
+          return sendJson(res, 200, { success: true, maps: Array.isArray(parsed) ? parsed : [] });
+        } catch (e) {
+          return sendJson(res, 500, { success: false, error: 'Failed to read custom_campaign_maps.json' });
+        }
+      }
+      return sendJson(res, 200, { success: true, maps: [] });
+    }
+
+    if (urlPath === '/api/campaign-maps' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const maps = Array.isArray(body.maps) ? body.maps : [];
+      fs.writeFileSync(CUSTOM_MAPS_FILE, JSON.stringify(maps, null, 2), 'utf8');
+      return sendJson(res, 200, { success: true, count: maps.length });
     }
 
     // --- STATIC ASSET SERVING ---

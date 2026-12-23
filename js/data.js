@@ -432,6 +432,87 @@ window.BTW = window.BTW || {};
       specialUpgrade: { id: 'sniper_open_lock', name: 'Exposed Lock-On', reqKills: 25, desc: '15-shot rapid lock-on volley (2.5/s) also activates while out of cover.' },
       desc: 'Captured AI Sniper Tank. Hold fire 3s to lock on (cannot target enemies in cover) and fire a hyper-fast shot. In cover, fires 2.5/sec for 15 guaranteed shots (max 2 target switches before relocking, 60 base dmg). Unlocked at 500 Sniper kills.'
     },
+    {
+      id: 'ai_octo',
+      name: 'Octo-Turret',
+      weaponLabel: '8-Way Radial Cannon',
+      weaponType: 'octo_cannon',
+      cost: 1200,
+      unlockKills: 500,
+      unlockEnemyCodes: ['10'],
+      hullColor: '#0f766e',
+      trimColor: '#2dd4bf',
+      turretColor: '#14b8a6',
+      useCamo: false,
+      baseHp: 165,
+      baseDamage: 20,
+      baseFireRate: 1.35,
+      fireRateRating: 4,
+      baseSpeed: 3.15,
+      specialUpgrade: { id: 'octo_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
+      desc: 'Captured AI Octo-Turret. Features an 8-barrel radial turret that fires in all 8 directions with every shot. Unlocked at 500 Octo-Turret kills.'
+    },
+    {
+      id: 'ai_bomber',
+      name: 'Nitro Bomber',
+      weaponLabel: 'Volatile Impact Charge',
+      weaponType: 'kamikaze_bomb',
+      cost: 750,
+      unlockKills: 500,
+      unlockEnemyCodes: ['11'],
+      hullColor: '#dc2626',
+      trimColor: '#fbbf24',
+      turretColor: '#ea580c',
+      useCamo: false,
+      baseHp: 20,
+      baseDamage: 40,
+      baseFireRate: 1.0,
+      fireRateRating: 3,
+      baseSpeed: 6.4,
+      splashRadius: 2.2,
+      specialUpgrade: { id: 'bomber_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
+      desc: 'Captured AI Nitro Bomber. Ultra-fast 20 HP explosive rusher that sprints at targets and detonates on arrival for 40 damage. Unlocked at 500 Nitro Bomber kills.'
+    },
+    {
+      id: 'ai_shielder',
+      name: 'Aegis Shielder',
+      weaponLabel: '3-Wide Energy Barrier + Pulse',
+      weaponType: 'shield_projector',
+      cost: 1150,
+      unlockKills: 500,
+      unlockEnemyCodes: ['12'],
+      hullColor: '#1d4ed8',
+      trimColor: '#60a5fa',
+      turretColor: '#3b82f6',
+      useCamo: false,
+      baseHp: 170,
+      baseDamage: 18,
+      baseFireRate: 1.3,
+      fireRateRating: 4,
+      baseSpeed: 2.85,
+      specialUpgrade: { id: 'shielder_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
+      desc: 'Captured AI Aegis Shielder. Projects a 3-wide front energy shield (3 hits: blue to red) that allies can shoot through. Unlocked at 500 Aegis Shielder kills.'
+    },
+    {
+      id: 'ai_flamer',
+      name: 'Pyro Flamethrower',
+      weaponLabel: '60° Continuous Flamethrower',
+      weaponType: 'flamethrower',
+      cost: 950,
+      unlockKills: 500,
+      unlockEnemyCodes: ['13'],
+      hullColor: '#b45309',
+      trimColor: '#f59e0b',
+      turretColor: '#ea580c',
+      useCamo: false,
+      baseHp: 145,
+      baseDamage: 24,
+      baseFireRate: 8.0,
+      fireRateRating: 9,
+      baseSpeed: 3.6,
+      specialUpgrade: { id: 'flamer_special', name: 'Special Upgrade (TBD)', reqKills: 25, desc: 'Unique tank special upgrade coming soon.' },
+      desc: 'Captured AI Pyro Flamethrower. Shoots a continuous stream of fire 3 blocks ahead in a 60° cone, dealing damage and inflicting Burn. Unlocked at 500 Pyro Flamethrower kills.'
+    },
     // ==========================================
     // CAMPAIGN BOSS UNLOCK TANKS (Every 5 Worlds)
     // ==========================================
@@ -1484,6 +1565,66 @@ window.BTW = window.BTW || {};
       coins: 70,
       range: 18.0
     },
+    '10': {
+      type: 'octo',
+      name: 'Octo-Turret',
+      hullColor: '#0f766e',
+      trimColor: '#2dd4bf',
+      turretColor: '#14b8a6',
+      weaponType: 'octo_cannon',
+      useCamo: false,
+      hp: 165,
+      damage: 20,
+      fireRate: 1.35,
+      speed: 2.55,
+      coins: 68,
+      range: 11.5
+    },
+    '11': {
+      type: 'bomber',
+      name: 'Nitro Bomber',
+      hullColor: '#dc2626',
+      trimColor: '#fbbf24',
+      turretColor: '#ea580c',
+      weaponType: 'kamikaze_bomb',
+      useCamo: false,
+      hp: 20,
+      damage: 40,
+      fireRate: 1.0,
+      speed: 6.4,
+      coins: 35,
+      range: 1.4
+    },
+    '12': {
+      type: 'shielder',
+      name: 'Aegis Shielder',
+      hullColor: '#1d4ed8',
+      trimColor: '#60a5fa',
+      turretColor: '#3b82f6',
+      weaponType: 'shield_projector',
+      useCamo: false,
+      hp: 170,
+      damage: 18,
+      fireRate: 1.3,
+      speed: 2.85,
+      coins: 66,
+      range: 12.0
+    },
+    '13': {
+      type: 'flamer',
+      name: 'Pyro Flamethrower',
+      hullColor: '#b45309',
+      trimColor: '#f59e0b',
+      turretColor: '#ea580c',
+      weaponType: 'flamethrower',
+      useCamo: false,
+      hp: 145,
+      damage: 24,
+      fireRate: 8.0,
+      speed: 3.3,
+      coins: 58,
+      range: 3.0
+    },
     '4': {
       type: 'heavy',
       name: 'Heavy Bruiser',
@@ -1573,6 +1714,66 @@ window.BTW = window.BTW || {};
       speed: 2.75,
       coins: 70,
       range: 18.0
+    },
+    '10': {
+      type: 'octo',
+      name: 'Octo-Turret',
+      hullColor: '#0f766e',
+      trimColor: '#2dd4bf',
+      turretColor: '#14b8a6',
+      weaponType: 'octo_cannon',
+      useCamo: false,
+      hp: 165,
+      damage: 20,
+      fireRate: 1.35,
+      speed: 2.55,
+      coins: 68,
+      range: 11.5
+    },
+    '11': {
+      type: 'bomber',
+      name: 'Nitro Bomber',
+      hullColor: '#dc2626',
+      trimColor: '#fbbf24',
+      turretColor: '#ea580c',
+      weaponType: 'kamikaze_bomb',
+      useCamo: false,
+      hp: 20,
+      damage: 40,
+      fireRate: 1.0,
+      speed: 6.4,
+      coins: 35,
+      range: 1.4
+    },
+    '12': {
+      type: 'shielder',
+      name: 'Aegis Shielder',
+      hullColor: '#1d4ed8',
+      trimColor: '#60a5fa',
+      turretColor: '#3b82f6',
+      weaponType: 'shield_projector',
+      useCamo: false,
+      hp: 170,
+      damage: 18,
+      fireRate: 1.3,
+      speed: 2.85,
+      coins: 66,
+      range: 12.0
+    },
+    '13': {
+      type: 'flamer',
+      name: 'Pyro Flamethrower',
+      hullColor: '#b45309',
+      trimColor: '#f59e0b',
+      turretColor: '#ea580c',
+      weaponType: 'flamethrower',
+      useCamo: false,
+      hp: 145,
+      damage: 24,
+      fireRate: 8.0,
+      speed: 3.3,
+      coins: 58,
+      range: 3.0
     },
     'B': {
       type: 'bulldozer',
@@ -2109,7 +2310,7 @@ window.BTW = window.BTW || {};
         '#.....................1...#',
         '#..===.......7.......===..#',
         '#.........................#',
-        '#..1...~~~.......~~~......#',
+        '#..1...~~~.......~~~..N...#',
         '#......~~~...X...~~~......#',
         '#..=...~~~.......~~~...=..#',
         '#..#...................#..#',
@@ -2131,13 +2332,13 @@ window.BTW = window.BTW || {};
         '#......#..K..=.....#......#',
         '#..X...#...........#...X..#',
         '#......#####===#####......#',
-        '#..C.........1.........C..#',
+        '#..C.........F.........C..#',
         '#.........................#',
         '##########GGGGGGG##########',
         '#.........................#',
         '#..X....=.........=....X..#',
         '#.........................#',
-        '#..4.........7.........3..#',
+        '#..4.........7.........N..#',
         '#......C...........C......#',
         '###########################'
       ]
@@ -2152,13 +2353,13 @@ window.BTW = window.BTW || {};
         '###########################',
         '#P...=....C.....X....=....#',
         '#..##.................##..#',
-        '#.....2...=..M..=...3.....#',
+        '#.....2...=..M..=...F.....#',
         '#..===...##.....##...===..#',
         '#.........................#',
-        '#..X.........5.........X..#',
+        '#..X.........D.........X..#',
         '#.........................#',
         '#..===...##.....##...===..#',
-        '#.....3...=..M..=...4.....#',
+        '#.....N...=..M..=...4.....#',
         '#..##.................##..#',
         '#.........................#',
         '#......7...........4......#',
@@ -2175,13 +2376,13 @@ window.BTW = window.BTW || {};
       parTime: 135,
       map: [
         '#############################',
-        '#P....=...C.......C...=....2#',
+        '#P....=...C.......C...=....N#',
         '#..##...###.......###...##..#',
         '#...........................#',
         '#...X.......=====.......X...#',
         '#..##.......=====.......##..#',
         '#...........................#',
-        '#...C...#...........#...C...#',
+        '#...C...#.....D.....#...C...#',
         '#.......#.....W.....#.......#',
         '#...C...#...........#...C...#',
         '#...........................#',
@@ -2189,7 +2390,7 @@ window.BTW = window.BTW || {};
         '#...X.......=====.......X...#',
         '#...........................#',
         '#..##...###.......###...##..#',
-        '#2....=...C.......C...=....4#',
+        '#F....=...C.......C...=....O#',
         '#############################'
       ]
     },
@@ -2201,19 +2402,19 @@ window.BTW = window.BTW || {};
       parTime: 105,
       map: [
         '###########################',
-        '#P...=...C.......C...=...2#',
+        '#P...=...C.......C...=...N#',
         '#..##..===.......===..##..#',
         '#.........................#',
-        '#....X.......3.......X....#',
+        '#....X.......F.......X....#',
         '#..~~...###.....###...~~..#',
         '#..~~.................~~..#',
-        '#...C........5........C...#',
+        '#...C........D........C...#',
         '#..~~.................~~..#',
         '#..~~...###.....###...~~..#',
         '#....X.......3.......X....#',
         '#.........................#',
         '#..##..===.......===..##..#',
-        '#2...=.......6.......=...C#',
+        '#O...=.......6.......=...C#',
         '###########################'
       ]
     },
@@ -3124,10 +3325,11 @@ window.BTW = window.BTW || {};
       const names = worldMissionNames[wId];
       const isFogWorld = wIdx >= 20;
       // Enemy tiers scale up smoothly across Worlds 6..35 (Fog worlds use mobile high-tier hunters)
-      const poolA = isFogWorld ? (wIdx < 24 ? '6' : '8') : (wIdx < 3 ? '5' : (wIdx < 7 ? '6' : '7'));
-      const poolB = isFogWorld ? '8' : (wIdx < 2 ? '6' : (wIdx < 6 ? '7' : '8'));
-      const poolE = isFogWorld ? (wIdx < 23 ? '6' : '8') : (wIdx < 4 ? '6' : (wIdx < 8 ? '8' : '8'));
-      const poolS = isFogWorld ? '8' : (wIdx < 5 ? '5' : '7');
+      const newPoolCycle = ['F', 'D', 'O', 'N'];
+      const poolA = isFogWorld ? (wIdx < 24 ? '6' : '8') : (wIdx % 2 === 0 ? newPoolCycle[wIdx % 4] : (wIdx < 3 ? '5' : (wIdx < 7 ? '6' : '7')));
+      const poolB = isFogWorld ? '8' : (wIdx % 3 === 0 ? 'D' : (wIdx < 2 ? '6' : (wIdx < 6 ? '7' : '8')));
+      const poolE = isFogWorld ? (wIdx < 23 ? '6' : '8') : (wIdx % 2 === 1 ? newPoolCycle[(wIdx + 1) % 4] : (wIdx < 4 ? '6' : '8'));
+      const poolS = isFogWorld ? '8' : (wIdx % 3 === 1 ? 'N' : (wIdx < 5 ? '5' : '7'));
       const bossChar = wIdx % 2 === 0 ? 'W' : 'Z';
 
       for (let m = 0; m < 6; m++) {
@@ -4999,7 +5201,7 @@ window.BTW = window.BTW || {};
       'scatter_bastion', 'seeker_quad', 'iron_vulcan',
       'titan_detonator', 'bulldozer', 'calliope', 'trapper',
       'tiger', 't34_85', 'siege_tank',
-      'ai_patrol', 'ai_raider', 'ai_ricochet', 'ai_bruiser', 'ai_missile', 'ai_laser', 'ai_commando', 'ai_sniper',
+      'ai_patrol', 'ai_raider', 'ai_ricochet', 'ai_bruiser', 'ai_missile', 'ai_laser', 'ai_commando', 'ai_sniper', 'ai_octo', 'ai_bomber', 'ai_shielder', 'ai_flamer',
       'campaign_w5', 'campaign_w10', 'campaign_w15', 'campaign_w20', 'campaign_w25', 'campaign_w30', 'campaign_w35', 'ninja', 'teleporter', 'burst_striker',
       'phantom_recon', 'crimson_vanguard', 'obsidian_colossus', 'apex_predator', 'tempest_striker'
     ],
@@ -5395,6 +5597,62 @@ window.BTW = window.BTW || {};
         damageReduction: 0.02,
         reflectionChance: 0.04,
         comments: 'Captured AI Sniper Tank (3s lock-on, 2s x5 guaranteed shots from cover)'
+      },
+      ai_octo: {
+        sheetName: 'Octo-Turret',
+        health: 165,
+        damageMult: 1.0,
+        shotSpeedMult: 1.0,
+        fireRateMult: 1.0,
+        turnSpeedMult: 1.0,
+        speedMult: 1.0,
+        critChanceMult: 1.0,
+        critDamageMult: 1.45,
+        damageReduction: 0.04,
+        reflectionChance: 0.05,
+        comments: 'Captured AI Octo-Turret (8-way radial turret firing all 8 directions simultaneously)'
+      },
+      ai_bomber: {
+        sheetName: 'Nitro Bomber',
+        health: 20,
+        damageMult: 1.0,
+        shotSpeedMult: 1.0,
+        fireRateMult: 1.0,
+        turnSpeedMult: 1.35,
+        speedMult: 1.0,
+        critChanceMult: 1.0,
+        critDamageMult: 1.3,
+        damageReduction: 0.0,
+        reflectionChance: 0.0,
+        comments: 'Ultra-fast 20 HP explosive rusher dealing 40 AoE damage on detonation'
+      },
+      ai_shielder: {
+        sheetName: 'Aegis Shielder',
+        health: 170,
+        damageMult: 1.0,
+        shotSpeedMult: 1.0,
+        fireRateMult: 1.0,
+        turnSpeedMult: 1.0,
+        speedMult: 1.0,
+        critChanceMult: 1.0,
+        critDamageMult: 1.4,
+        damageReduction: 0.05,
+        reflectionChance: 0.04,
+        comments: '3-wide front energy barrier (3 hits, blue to red) allowing allies to shoot through'
+      },
+      ai_flamer: {
+        sheetName: 'Pyro Flamethrower',
+        health: 145,
+        damageMult: 1.0,
+        shotSpeedMult: 1.0,
+        fireRateMult: 1.0,
+        turnSpeedMult: 1.15,
+        speedMult: 1.0,
+        critChanceMult: 1.0,
+        critDamageMult: 1.4,
+        damageReduction: 0.03,
+        reflectionChance: 0.02,
+        comments: 'Continuous 3-block 60-degree cone flamethrower inflicting burn and fire damage'
       },
       campaign_w5: {
         sheetName: 'Potion Tank',
@@ -6294,6 +6552,209 @@ window.BTW = window.BTW || {};
     }
   ];
 
+  const CUSTOM_CAMPAIGN_MAPS_KEY = 'btw_custom_campaign_maps_v1';
+
+  function getLevelDifficultyMeta(levelNum = 1) {
+    const num = Math.max(1, Math.min(210, Math.floor(Number(levelNum) || 1)));
+    const idx = num - 1;
+    const worldIdx = Math.floor(idx / 6);
+    const missionIdx = idx % 6;
+    const isBoss = missionIdx === 5;
+    const worldMeta = CAMPAIGN_WORLDS[worldIdx] || CAMPAIGN_WORLDS[0];
+    const isFogWorld = !!(worldMeta && worldMeta.fogOfWar);
+    const prog = worldIdx / 34;
+    let enemyScale;
+    if (worldIdx === 0) enemyScale = +(0.45 + missionIdx * 0.025).toFixed(2);
+    else if (worldIdx < 5) enemyScale = +(0.60 + (worldIdx - 1) * 0.065 + missionIdx * 0.012).toFixed(2);
+    else if (worldIdx < 25) enemyScale = +(0.90 + (worldIdx - 5) * 0.056 + missionIdx * 0.014).toFixed(2);
+    else enemyScale = +(2.15 + (worldIdx - 25) * 0.09 + missionIdx * 0.018).toFixed(2);
+    const coinScale = +(1.10 + prog * 2.0 + (missionIdx / 5) * 0.15).toFixed(2);
+    const aiTier = +(0.05 + prog * 0.95).toFixed(2);
+    const reward = Math.round((140 + worldIdx * 240 + missionIdx * 80) * (isBoss ? 1.35 : 1.0));
+    const parTime = 95 + worldIdx * 5 + missionIdx * 10;
+    return { levelNum: num, worldIdx, missionIdx, worldMeta, isBoss, isFogWorld, enemyScale, coinScale, aiTier, reward, parTime };
+  }
+
+  function chooseCampaignEnemiesForLevel(levelNum = 1, maxCount = 5, seedOffset = 0) {
+    const meta = getLevelDifficultyMeta(levelNum);
+    const wIdx = meta.worldIdx;
+    const mIdx = meta.missionIdx;
+    let seed = (levelNum * 2654435761 + seedOffset * 1597334677) >>> 0;
+    const nextRand = () => {
+      seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 1) >>> 0;
+      return (seed >>> 0) / 4294967296;
+    };
+
+    let pool;
+    if (wIdx === 0 && mIdx <= 1) pool = ['1', '1', '2'];
+    else if (wIdx === 0 && mIdx <= 3) pool = ['1', '2', '3', 'N', '7'];
+    else if (wIdx === 0) pool = ['2', '3', '4', 'N', 'F', 'D', '7'];
+    else if (wIdx < 3) pool = ['2', '3', '4', '5', '6', 'O', 'N', 'D', 'F'];
+    else if (wIdx < 8) pool = ['3', '4', '5', '6', '7', '8', 'O', 'N', 'D', 'F', '9'];
+    else pool = ['4', '5', '6', '8', '9', 'O', 'N', 'D', 'F', 'E'];
+
+    const count = Math.max(1, maxCount);
+    const out = [];
+    if (meta.isBoss && count >= 1) {
+      const bossCodes = ['W', 'Z', 'D', 'V', 'A'];
+      out.push(bossCodes[wIdx % bossCodes.length]);
+    }
+    while (out.length < count) {
+      out.push(pool[Math.floor(nextRand() * pool.length)]);
+    }
+    return out;
+  }
+
+  function populateSpawnLocationsForLevel(mapLines, levelNum = 1, opts = {}) {
+    if (!Array.isArray(mapLines) || mapLines.length === 0) return { map: [], placements: [] };
+    const grid = mapLines.map((row) => String(row).split(''));
+    const H = grid.length;
+    const W = grid[0].length;
+    const spots = [];
+    let pPos = { r: Math.floor(H / 2), c: Math.floor(W / 2) };
+
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        if (grid[r][c] === 'P') pPos = { r, c };
+        else if (grid[r][c] === '*') spots.push({ r, c });
+      }
+    }
+
+    if (spots.length === 0) {
+      return { map: mapLines.slice(), placements: [] };
+    }
+
+    // BFS from player over open tiles to tag whether each spawn cell is enclosed
+    const openVis = Array.from({ length: H }, () => new Uint8Array(W));
+    const pq = [[pPos.r, pPos.c]];
+    if (pPos.r >= 0 && pPos.r < H && pPos.c >= 0 && pPos.c < W) openVis[pPos.r][pPos.c] = 1;
+    let pHead = 0;
+    const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (pHead < pq.length) {
+      const [cr, cc] = pq[pHead++];
+      for (const [dr, dc] of dirs4) {
+        const nr = cr + dr, nc = cc + dc;
+        if (nr < 0 || nr >= H || nc < 0 || nc >= W || openVis[nr][nc]) continue;
+        const ch = grid[nr][nc];
+        if (ch === '#' || ch === '=' || ch === 'C' || ch === 'X' || ch === '~' || ch === 'G') continue;
+        openVis[nr][nc] = 1;
+        pq.push([nr, nc]);
+      }
+    }
+
+    // Cluster contiguous '*' spawn cells into spawn zones so every distinct spawn zone gets a chance
+    const spotMap = new Map();
+    spots.forEach((s, i) => spotMap.set(`${s.r},${s.c}`, i));
+    const zoneIds = new Int32Array(spots.length).fill(-1);
+    const zones = [];
+    for (let i = 0; i < spots.length; i++) {
+      if (zoneIds[i] !== -1) continue;
+      const zIdx = zones.length;
+      const zCells = [];
+      const q = [i];
+      zoneIds[i] = zIdx;
+      while (q.length > 0) {
+        const cur = spots[q.shift()];
+        cur.zoneIdx = zIdx;
+        cur.enclosed = !openVis[cur.r][cur.c];
+        zCells.push(cur);
+        for (const [dr, dc] of dirs4) {
+          const ni = spotMap.get(`${cur.r + dr},${cur.c + dc}`);
+          if (ni !== undefined && zoneIds[ni] === -1) {
+            zoneIds[ni] = zIdx;
+            q.push(ni);
+          }
+        }
+      }
+      zones.push(zCells);
+    }
+
+    const meta = getLevelDifficultyMeta(levelNum);
+    const defaultWanted = opts.desiredCount || (meta.worldIdx === 0 && meta.missionIdx < 2 ? (3 + meta.missionIdx) : (meta.isBoss ? 4 : Math.min(8, 4 + Math.floor(meta.worldIdx / 4))));
+    const desiredCount = Math.min(spots.length, Math.max(zones.length > 0 ? Math.min(spots.length, defaultWanted) : 1, 1));
+
+    let seed = (levelNum * 1103515245 + spots.length * 12345 + (opts.seedOffset || 0) * 65537) >>> 0;
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const picked = [];
+    const pickedKeys = new Set();
+    const canPlaceAt = (s) => !picked.some((pk) => Math.hypot(pk.r - s.r, pk.c - s.c) < 1.8);
+
+    // Phase 1: pick 1 representative inside each spawn zone (round-robin shuffled)
+    const zoneOrder = zones.map((_, i) => i).sort(() => nextRand() - 0.5);
+    for (const zi of zoneOrder) {
+      if (picked.length >= desiredCount) break;
+      const zc = zones[zi].slice().sort(() => nextRand() - 0.5);
+      const chosen = zc.find(canPlaceAt) || zc[0];
+      if (chosen && !pickedKeys.has(`${chosen.r},${chosen.c}`)) {
+        pickedKeys.add(`${chosen.r},${chosen.c}`);
+        picked.push(chosen);
+      }
+    }
+
+    // Phase 2: fill remaining enemy slots across spawn zones
+    const shuffledSpots = spots.slice().sort(() => nextRand() - 0.5);
+    for (const s of shuffledSpots) {
+      if (picked.length >= desiredCount) break;
+      const k = `${s.r},${s.c}`;
+      if (pickedKeys.has(k) || !canPlaceAt(s)) continue;
+      pickedKeys.add(k);
+      picked.push(s);
+    }
+    for (const s of shuffledSpots) {
+      if (picked.length >= desiredCount) break;
+      const k = `${s.r},${s.c}`;
+      if (pickedKeys.has(k)) continue;
+      pickedKeys.add(k);
+      picked.push(s);
+    }
+
+    const enemyCodes = Array.isArray(opts.enemyRoster) && opts.enemyRoster.length > 0
+      ? opts.enemyRoster
+      : chooseCampaignEnemiesForLevel(levelNum, picked.length, opts.seedOffset || 0);
+
+    // Clear all '*' first, then stamp selected enemies into chosen spots
+    for (const s of spots) grid[s.r][s.c] = '.';
+    const placements = [];
+    picked.forEach((s, idx) => {
+      const code = enemyCodes[idx % enemyCodes.length];
+      grid[s.r][s.c] = code;
+      placements.push({ r: s.r, c: s.c, code, zoneIdx: s.zoneIdx, enclosed: s.enclosed });
+    });
+
+    return {
+      map: grid.map((row) => row.join('')),
+      placements,
+      totalSpawnTiles: spots.length,
+      zoneCount: zones.length
+    };
+  }
+
+  function loadCustomCampaignMaps() {
+    try {
+      if (typeof localStorage === 'undefined') return [];
+      const raw = localStorage.getItem(CUSTOM_CAMPAIGN_MAPS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((m) => m && Array.isArray(m.map) && m.map.length > 0) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveCustomCampaignMaps(list) {
+    try {
+      if (typeof localStorage === 'undefined') return false;
+      localStorage.setItem(CUSTOM_CAMPAIGN_MAPS_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function isTankAvailable(tankId) {
     if (!SHEET_TEST_CONFIG.enabled) return true;
     return SHEET_TEST_CONFIG.availableTankIds.includes(tankId);
@@ -6337,6 +6798,12 @@ window.BTW = window.BTW || {};
     TANK_STAT_UPGRADES,
     AI_TANK_MASTERY_UPGRADES,
     isTankAvailable,
+    CUSTOM_CAMPAIGN_MAPS_KEY,
+    getLevelDifficultyMeta,
+    chooseCampaignEnemiesForLevel,
+    populateSpawnLocationsForLevel,
+    loadCustomCampaignMaps,
+    saveCustomCampaignMaps,
     TEAM_UPGRADES
   };
 })();

@@ -2619,6 +2619,51 @@ window.BTW = window.BTW || {};
           this.selectMainMenuTab('play', false);
         }
       });
+
+      this.initCustomCampaignSync();
+    },
+
+    async initCustomCampaignSync() {
+      try {
+        const resp = await fetch('/api/campaign-maps');
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && Array.isArray(data.maps) && window.BTW && window.BTW.Data && window.BTW.Data.saveCustomCampaignMaps) {
+            const localList = window.BTW.Data.loadCustomCampaignMaps ? window.BTW.Data.loadCustomCampaignMaps() : [];
+            const byId = new Map();
+            for (const m of localList) if (m && m.id) byId.set(m.id, m);
+            for (const m of data.maps) if (m && m.id) byId.set(m.id, m);
+            window.BTW.Data.saveCustomCampaignMaps(Array.from(byId.values()));
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const hashStr = window.location.hash || '';
+        const hashPrefix = '#customMapData=';
+        let hashMapRec = null;
+        if (hashStr.startsWith(hashPrefix)) {
+          const parsed = JSON.parse(decodeURIComponent(hashStr.slice(hashPrefix.length)));
+          if (parsed && Array.isArray(parsed.map) && window.BTW && window.BTW.Data && window.BTW.Data.saveCustomCampaignMaps) {
+            hashMapRec = parsed;
+            const cur = window.BTW.Data.loadCustomCampaignMaps ? window.BTW.Data.loadCustomCampaignMaps() : [];
+            const idx = cur.findIndex((m) => m && m.id === parsed.id);
+            if (idx >= 0) cur[idx] = parsed;
+            else cur.unshift(parsed);
+            window.BTW.Data.saveCustomCampaignMaps(cur);
+          }
+        }
+        const params = new URLSearchParams(window.location.search || '');
+        const customId = params.get('playCustomMap');
+        if (customId && window.BTW && window.BTW.Data && window.BTW.Data.loadCustomCampaignMaps) {
+          const list = window.BTW.Data.loadCustomCampaignMaps();
+          const found = hashMapRec || list.find((m) => m && m.id === customId) || list[0];
+          if (found) {
+            const lvlNum = Math.max(1, Math.min(210, parseInt(params.get('testLevel') || found.defaultLevelNum || '1', 10) || 1));
+            this.startCustomCampaignMap(found, lvlNum);
+          }
+        }
+      } catch (e) {}
     },
 
     applyShootingMode() {
@@ -3073,6 +3118,7 @@ window.BTW = window.BTW || {};
     },
 
     launchBattleFromParty(launchData) {
+      this.currentCustomCampaign = null;
       const mode = launchData.mode || 'coop';
       if (mode === 'coop_campaign') {
         const lvlId = parseInt(String(launchData.mapId || 'camp_1').replace('camp_', ''), 10) || 1;
@@ -5841,6 +5887,7 @@ window.BTW = window.BTW || {};
 
       const tab1Btn = document.getElementById('btn-camp-tab-1');
       const tab2Btn = document.getElementById('btn-camp-tab-2');
+      const tabCustomBtn = document.getElementById('btn-camp-tab-custom');
       if (tab1Btn) {
         tab1Btn.className = this.activeCampaignTab === 1 ? 'btn btn-sm btn-gold' : 'btn btn-sm';
         if (!tab1Btn._wired) {
@@ -5867,6 +5914,17 @@ window.BTW = window.BTW || {};
           });
         }
       }
+      if (tabCustomBtn) {
+        tabCustomBtn.className = this.activeCampaignTab === 'custom' ? 'btn btn-sm btn-gold' : 'btn btn-sm';
+        if (!tabCustomBtn._wired) {
+          tabCustomBtn._wired = true;
+          tabCustomBtn.addEventListener('click', () => {
+            window.BTW.Audio.uiClick();
+            this.activeCampaignTab = 'custom';
+            this.renderLevelsUI();
+          });
+        }
+      }
 
       const btnPrev = document.getElementById('btn-world-prev');
       const btnNext = document.getElementById('btn-world-next');
@@ -5874,6 +5932,43 @@ window.BTW = window.BTW || {};
       const subEl = document.getElementById('selected-world-sub');
       const grid = document.getElementById('levels-grid');
       if (!grid) return;
+
+      if (this.activeCampaignTab === 'custom') {
+        if (bannerEl) bannerEl.textContent = 'CUSTOM CAMPAIGN MAPS';
+        if (subEl) subEl.textContent = 'User-created arenas with dynamic spawn locations & enclosed patrols';
+        if (btnPrev) btnPrev.disabled = true;
+        if (btnNext) btnNext.disabled = true;
+        grid.innerHTML = '';
+        const list = (window.BTW.Data && window.BTW.Data.loadCustomCampaignMaps) ? window.BTW.Data.loadCustomCampaignMaps() : [];
+        for (const cmap of list) {
+          const card = document.createElement('div');
+          card.className = 'level-card next-level';
+          card.style.gridColumn = 'span 2';
+          const spawnCount = (cmap.map || []).join('').split('*').length - 1;
+          const defLvl = cmap.defaultLevelNum || 1;
+          card.innerHTML = `
+            <div style="font-size:12px; font-weight:700; color:#ffd54f;">${cmap.name}</div>
+            <div style="font-size:10px; color:#7dd3fc; margin-top:2px;">${(cmap.biome || 'city').toUpperCase()} • ${cmap.cols || (cmap.map[0] && cmap.map[0].length)}×${cmap.rows || cmap.map.length} • ${spawnCount} SPAWNS</div>
+            <div style="font-size:10px; color:#cbd5e1; margin-top:4px;">Tier: Lvl ${defLvl} ${cmap.fogOfWar ? '• FOG' : '• 360° LOS'}</div>
+          `;
+          card.addEventListener('click', () => {
+            window.BTW.Audio.uiClick();
+            this.startCustomCampaignMap(cmap, defLvl);
+          });
+          grid.appendChild(card);
+        }
+        const createCard = document.createElement('a');
+        createCard.href = 'campaign-map-editor.html';
+        createCard.className = 'level-card';
+        createCard.style.gridColumn = 'span 2';
+        createCard.style.textDecoration = 'none';
+        createCard.innerHTML = `
+          <div style="font-size:14px; font-weight:700; color:#38bdf8;">+ CREATE NEW MAP</div>
+          <div style="font-size:10px; color:#94a3b8; margin-top:4px;">Open Campaign Map Creator</div>
+        `;
+        grid.appendChild(createCard);
+        return;
+      }
 
       if (this.activeCampaignTab === 2) {
         const c2Worlds = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_WORLDS) || [
@@ -5990,6 +6085,7 @@ window.BTW = window.BTW || {};
       const list = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
       const lvl = list.find((l) => l.id === lvlId);
       if (!lvl) return;
+      this.currentCustomCampaign = null;
       this.currentLevel = null;
       this.currentCampaign2Level = lvl;
       this.currentCoopMapId = null;
@@ -6009,9 +6105,50 @@ window.BTW = window.BTW || {};
     },
 
     // ================= MATCH LIFECYCLE =================
+    startCustomCampaignMap(mapRec, levelNum = 1) {
+      if (!mapRec || !Array.isArray(mapRec.map)) return;
+      const meta = (window.BTW.Data && window.BTW.Data.getLevelDifficultyMeta)
+        ? window.BTW.Data.getLevelDifficultyMeta(levelNum)
+        : { levelNum: 1, enemyScale: 0.45, coinScale: 1.1, aiTier: 0.05, reward: 140, parTime: 95, isFogWorld: false };
+      const resolved = (window.BTW.Data && window.BTW.Data.populateSpawnLocationsForLevel)
+        ? window.BTW.Data.populateSpawnLocationsForLevel(mapRec.map, meta.levelNum)
+        : { map: mapRec.map };
+      const lvlObj = {
+        id: meta.levelNum,
+        name: `${mapRec.name} (Tier ${meta.levelNum})`,
+        world: mapRec.biome || 'city',
+        fogOfWar: !!mapRec.fogOfWar,
+        enemyScale: meta.enemyScale,
+        coinScale: meta.coinScale,
+        aiTier: meta.aiTier,
+        reward: meta.reward,
+        parTime: meta.parTime,
+        isCustomCampaign: true,
+        customMapRec: mapRec,
+        map: resolved.map
+      };
+      this.currentCampaign2Level = null;
+      this.currentCustomCampaign = { mapRec, levelNum: meta.levelNum };
+      this.currentLevel = lvlObj;
+      this.sim.enemyScaleMult = lvlObj.enemyScale;
+      this.sim.enemyCoinMult = lvlObj.coinScale;
+      this.sim.enemyAiTier = lvlObj.aiTier;
+      this.sim.fogOfWar = !!lvlObj.fogOfWar;
+      this.fogExplored = lvlObj.fogOfWar ? new Set() : null;
+      this.fogSeenEnemies = lvlObj.fogOfWar ? new Map() : null;
+      this.fogMinimapKey = null;
+      this.sim.loadMap(lvlObj.map, lvlObj.world, false, false, false, lvlObj);
+      this.camX = this.sim.player.x;
+      this.camZ = this.sim.player.z;
+      this.showScreen('playing');
+      window.BTW.Audio.startMusic();
+      this.updateHUD();
+    },
+
     startCampaignLevel(levelId) {
       const lvl = window.BTW.Data.LEVELS.find((l) => l.id === levelId);
       if (!lvl) return;
+      this.currentCustomCampaign = null;
       this.currentCampaign2Level = null;
       this.currentLevel = lvl;
       const worldMeta = (window.BTW.Data.CAMPAIGN_WORLDS || []).find((w) => w.id === lvl.world);
@@ -6032,6 +6169,7 @@ window.BTW = window.BTW || {};
     },
 
     startSurvival(mapDef, isDraft = false, isFogOfWar = false) {
+      this.currentCustomCampaign = null;
       this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.lastSurvivalMapDef = mapDef || null;
@@ -6135,6 +6273,7 @@ window.BTW = window.BTW || {};
     },
 
     startDuelMatch(isHost) {
+      this.currentCustomCampaign = null;
       this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.sim.loadMap(window.BTW.Data.DUEL_MAP, 'city', false, true, false);
@@ -6146,6 +6285,7 @@ window.BTW = window.BTW || {};
     },
 
     startCoopMatch(isHost) {
+      this.currentCustomCampaign = null;
       this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.currentCoopMapId = (this.net && this.net.selectedMapId) || 'fortress';
@@ -6444,6 +6584,7 @@ window.BTW = window.BTW || {};
     },
 
     startTerritoryWar(isCoop = false, setupConfig = null) {
+      this.currentCustomCampaign = null;
       this.currentCampaign2Level = null;
       this.currentLevel = null;
       this.currentCoopMapId = 'territory_war';
@@ -6475,7 +6616,9 @@ window.BTW = window.BTW || {};
     },
 
     restartCurrentMatch() {
-      if (this.currentCampaign2Level) {
+      if (this.currentCustomCampaign) {
+        this.startCustomCampaignMap(this.currentCustomCampaign.mapRec, this.currentCustomCampaign.levelNum);
+      } else if (this.currentCampaign2Level) {
         this.startCampaign2Level(this.currentCampaign2Level.id);
       } else if (this.currentLevel) {
         this.startCampaignLevel(this.currentLevel.id);
@@ -6779,7 +6922,7 @@ window.BTW = window.BTW || {};
             this.saveData.unlockedCampaign2Level = this.currentCampaign2Level.num + 1;
           }
           this.save();
-        } else if (this.currentLevel) {
+        } else if (this.currentLevel && !this.currentLevel.isCustomCampaign) {
           const prevStars = this.saveData.levelStars[this.currentLevel.id] || 0;
           if (stars > prevStars) {
             this.saveData.levelStars[this.currentLevel.id] = stars;
@@ -6791,7 +6934,7 @@ window.BTW = window.BTW || {};
 
         const missionBonus = Math.max(1, Math.round(activeCampLvl.reward * 0.5));
         this.addCoins(missionBonus);
-        const newlyUnlockedCampaignTanks = this.currentLevel ? this.syncCampaignTankUnlocks(true) : [];
+        const newlyUnlockedCampaignTanks = (this.currentLevel && !this.currentLevel.isCustomCampaign) ? this.syncCampaignTankUnlocks(true) : [];
 
         const resultLines = [
           `Mission Complete: ${activeCampLvl.name}`,
@@ -6937,7 +7080,7 @@ window.BTW = window.BTW || {};
       } else {
         const c2List = (window.BTW.Data && window.BTW.Data.CAMPAIGN_2_LEVELS) || [];
         const hasNextC2 = !!(this.currentCampaign2Level && c2List.some((l) => (l.world || 'tactical') === (this.currentCampaign2Level.world || 'tactical') && l.num === this.currentCampaign2Level.num + 1));
-        const hasNextC1 = !!(this.currentLevel && this.currentLevel.id < window.BTW.Data.LEVELS.length);
+        const hasNextC1 = !!(this.currentLevel && !this.currentLevel.isCustomCampaign && this.currentLevel.id < window.BTW.Data.LEVELS.length);
         const hasNext = victory && (hasNextC2 || hasNextC1);
         nextBtn.style.display = hasNext ? 'inline-flex' : 'none';
         if (retryBtn) retryBtn.style.display = 'inline-flex';
@@ -8355,6 +8498,7 @@ window.BTW = window.BTW || {};
           siegeProgress: p.siegeProgress || 0,
           equippedParts: p.equippedParts || this.getTankParts(p.def ? p.def.id : 'rookie'),
           repairCore: !!p.repairCore,
+          frontShieldHp: p.frontShield ? p.frontShield.hp : 0,
           alpha: (p.invisibleTimer > 0) ? 0.25 : 1.0
         });
       }
@@ -8443,6 +8587,7 @@ window.BTW = window.BTW || {};
           repairCore: !!e.repairCore,
           commanderColor: e.commanderColor || null,
           isCommander: !!e.isCommander,
+          frontShieldHp: e.frontShield ? e.frontShield.hp : 0,
           isReady: !e.activeShell && (e.rechargeTimer === undefined || e.rechargeTimer <= 0)
         });
       }
@@ -8472,6 +8617,7 @@ window.BTW = window.BTW || {};
               flash: a.flash,
               shield: a.shieldTimer,
               netStuck: !!(a.netStuckTimer > 0),
+              frontShieldHp: a.frontShield ? a.frontShield.hp : 0,
               isSieged: !!a.isSieged,
               siegeProgress: a.siegeProgress || 0,
               commanderColor: a.commanderColor || null,

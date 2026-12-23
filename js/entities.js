@@ -169,6 +169,14 @@ window.BTW = window.BTW || {};
       this.trialEnemyCode = (mapDef && mapDef.trialEnemyCode) || null;
       this.trialTank = (mapDef && mapDef.trialTank) || null;
       this.isGeneratorSiege = !!(mapDef && mapDef.isGeneratorSiege);
+      this.isCampaignNonFog = !this.isSurvival && !this.isDuel && !this.isTerritory && !this.isSimulator && !this.isStealthMission && !this.isGeneratorSiege && !this.fogOfWar;
+      if (Array.isArray(mapLines) && mapLines.some((r) => String(r).includes('*')) && window.BTW && window.BTW.Data && typeof window.BTW.Data.populateSpawnLocationsForLevel === 'function') {
+        const targetLvlNum = (mapDef && (mapDef.testLevelNum || mapDef.id)) || (this.game && this.game.currentLevel && this.game.currentLevel.id) || 1;
+        const resolved = window.BTW.Data.populateSpawnLocationsForLevel(mapLines, targetLvlNum, mapDef || {});
+        if (resolved && Array.isArray(resolved.map) && resolved.map.length > 0) {
+          mapLines = resolved.map;
+        }
+      }
       this.playerGenerator = null;
       this.generators = [];
       this.genWaveTimer = 4.5;
@@ -261,8 +269,12 @@ window.BTW = window.BTW || {};
               this.createPickup('key', wx, wz, { bob: Math.random() * 6 });
             } else if (ch === 'M') {
               this.mines.push({ x: wx, z: wz, owner: 'enemy', armTimer: 0, blink: 0, radius: 1.55, damage: 48 });
-            } else if (window.BTW.Data.ENEMIES[ch]) {
-              this.spawnEnemy(ch, wx, wz, this.enemyScaleMult || 1.0);
+            } else {
+              const enemyAlias = { O: '10', N: '11', D: '12', F: '13' };
+              const eCode = enemyAlias[ch] || ch;
+              if (window.BTW.Data.ENEMIES[eCode]) {
+                this.spawnEnemy(eCode, wx, wz, this.enemyScaleMult || 1.0);
+              }
             }
           }
         }
@@ -1225,6 +1237,7 @@ window.BTW = window.BTW || {};
     }
 
     spawnEnemy(code, x, z, scaleMult = 1.0, explicitId = null) {
+      code = ({ O: '10', N: '11', D: '12', F: '13' }[code]) || code;
       const template = window.BTW.Data.ENEMIES[code];
       if (!template) return;
       const scale = template.scale || 1.0;
@@ -3625,21 +3638,31 @@ window.BTW = window.BTW || {};
           }
         }
       }
-      if (sources.length === 0) {
+        if (sources.length === 0) {
         this.bfsDist = dist;
+        this.openBfsDist = Array.from({ length: this.rows }, () => new Int32Array(this.cols).fill(9999));
         return;
       }
       const q = [];
+      const openDist = Array.from({ length: this.rows }, () => new Int32Array(this.cols).fill(9999));
+      const openQ = [];
       for (const src of sources) {
         const pr = Math.floor(src.z);
         const pc = Math.floor(src.x);
-        if (pr >= 0 && pr < this.rows && pc >= 0 && pc < this.cols && dist[pr][pc] > 0) {
-          dist[pr][pc] = 0;
-          q.push([pr, pc]);
+        if (pr >= 0 && pr < this.rows && pc >= 0 && pc < this.cols) {
+          if (dist[pr][pc] > 0) {
+            dist[pr][pc] = 0;
+            q.push([pr, pc]);
+          }
+          if (openDist[pr][pc] > 0) {
+            openDist[pr][pc] = 0;
+            openQ.push([pr, pc]);
+          }
         }
       }
       if (q.length === 0) {
         this.bfsDist = dist;
+        this.openBfsDist = openDist;
         return;
       }
       let head = 0;
@@ -3663,6 +3686,24 @@ window.BTW = window.BTW || {};
         }
       }
       this.bfsDist = dist;
+
+      let openHead = 0;
+      while (openHead < openQ.length) {
+        const [r, c] = openQ[openHead++];
+        const nextD = openDist[r][c] + 1;
+        for (const [dr, dc] of dirs) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr < 0 || nr >= this.rows || nc < 0 || nc >= this.cols) continue;
+          const t = this.grid[nr][nc].type;
+          if (t !== 'empty') continue;
+          if (nextD < openDist[nr][nc]) {
+            openDist[nr][nc] = nextD;
+            openQ.push([nr, nc]);
+          }
+        }
+      }
+      this.openBfsDist = openDist;
     }
 
     hasLineOfSight(x1, z1, x2, z2, allowDestructible = false, friendlyTeam = null) {
@@ -5335,6 +5376,99 @@ window.BTW = window.BTW || {};
           shooterTank: tank,
           shooterId: tank.id
         });
+      } else if (wType === 'octo_cannon') {
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(tank.x, tank.z, 0.2, 0.95, 0.85, 3.6);
+        for (let i = 0; i < 8; i++) {
+          const bAng = ang + i * (Math.PI / 4);
+          const bx = tank.x + Math.cos(bAng) * 0.54 * S;
+          const bz = tank.z + Math.sin(bAng) * 0.54 * S;
+          this.addParticles(bx, 0.44 * S, bz, 3, '#2dd4bf', 3.4, 0.10, 6, 0.9);
+          this.spawnBullet({
+            id: `${projectileId}_o${i}`,
+            owner,
+            kind: 'cannon',
+            x: bx,
+            y: 0.44 * S,
+            z: bz,
+            angle: bAng,
+            speed: 10.8 * spdMult,
+            damage: tank.damage,
+            color: '#2dd4bf',
+            size: 0.14,
+            bounces: tank.bounces || 0,
+            life: 2.0,
+            shooterTank: tank,
+            shooterId: tank.id
+          });
+        }
+      } else if (wType === 'kamikaze_bomb') {
+        // Player Nitro Bomber launches a short-range volatile blast charge; enemy/SIM detonates directly
+        window.BTW.Audio.shootCannon();
+        this.addLightFlash(mx, mz, 1.0, 0.45, 0.1, 3.2);
+        this.spawnBullet({
+          id: projectileId,
+          owner,
+          kind: 'cannon',
+          x: mx,
+          y: 0.44 * S,
+          z: mz,
+          angle: ang,
+          speed: 11.5 * spdMult,
+          damage: tank.damage,
+          splash: 2.2,
+          isBigExplosion: true,
+          color: '#ff6600',
+          size: 0.22,
+          bounces: 0,
+          life: 0.55,
+          shooterTank: tank,
+          shooterId: tank.id
+        });
+      } else if (wType === 'flamethrower') {
+        // Continuous 3-block 60-degree cone flamethrower dealing damage + Burn
+        const coneRange = 3.0;
+        const halfCone = Math.PI / 6; // 30 deg each side = 60 deg total
+        this.addLightFlash(mx, mz, 1.0, 0.48, 0.12, 3.0);
+        const flameCols = ['#ff4500', '#ff7b00', '#fbbf24'];
+        for (let i = 0; i < 6; i++) {
+          const pAng = ang + (Math.random() - 0.5) * (halfCone * 2);
+          const spd = 6.5 + Math.random() * 4.5;
+          const life = 0.22 + Math.random() * 0.14;
+          this.particles.push({
+            x: mx,
+            y: 0.44 * S,
+            z: mz,
+            vx: Math.cos(pAng) * spd,
+            vy: (Math.random() - 0.2) * 0.8,
+            vz: Math.sin(pAng) * spd,
+            color: flameCols[i % flameCols.length],
+            size: 0.20 + Math.random() * 0.12,
+            life,
+            maxLife: life,
+            glow: 1.0
+          });
+        }
+        const fTeam = (tank.isPlayer || tank.isTeammate || tank.isAlly || tank.team === 'player' || tank.team === 'red') ? 'player' : 'enemy';
+        const pool = this.isSimulator
+          ? (this.simTanks || []).filter((t) => t && !t.dead && t.team !== tank.team)
+          : (owner === 'player'
+            ? (this.isDuel ? Array.from((this.remotePlayers || new Map()).values()) : (this.enemies || []))
+            : [this.player, ...(this.allies || [])]);
+        const tickDmg = Math.max(1, +((tank.damage || 24) * 0.16).toFixed(2));
+        for (const t of pool) {
+          if (!t || t.dead || t.downed || t === tank) continue;
+          const d = Math.hypot(t.x - tank.x, t.z - tank.z);
+          if (d > coneRange) continue;
+          const angToT = Math.atan2(t.z - tank.z, t.x - tank.x);
+          if (Math.abs(angleDiff(ang, angToT)) > halfCone) continue;
+          if (!this.hasLineOfSight(tank.x, tank.z, t.x, t.z, false, fTeam)) continue;
+          this.damageTank(t, tickDmg, tank);
+          t.burnDmg = Math.max(2, +((tank.damage || 24) * 0.18).toFixed(2));
+          t.burnTicksLeft = 6;
+          t.burnTickTimer = 0.45;
+          t.burnSource = tank;
+        }
       } else if (wType === 'burst_cannon') {
         window.BTW.Audio.shootCannon();
         this.addLightFlash(mx, mz, 1.0, 0.78, 0.25, 2.8);
@@ -6079,6 +6213,22 @@ window.BTW = window.BTW || {};
       }
     }
 
+    updateTankFrontShield(tank, dt) {
+      if (!tank || tank.dead || tank.downed) return;
+      const wType = (tank.def && tank.def.weaponType) || tank.weaponType;
+      if (wType !== 'shield_projector') return;
+      if (!tank.frontShield) {
+        tank.frontShield = { hp: 3, maxHp: 3, regenTimer: 0 };
+      }
+      if (tank.frontShield.hp <= 0) {
+        tank.frontShield.regenTimer = Math.max(0, (tank.frontShield.regenTimer || 0) - dt);
+        if (tank.frontShield.regenTimer <= 0) {
+          tank.frontShield.hp = tank.frontShield.maxHp || 3;
+          this.addTextPopup(tank.x, tank.z - 0.3, 'SHIELD UP!', '#38bdf8');
+        }
+      }
+    }
+
     update(dt, input) {
       const _twStart = this.isTerritory ? performance.now() : 0;
       let _twEnemiesMs = 0, _twAlliesMs = 0, _twColMs = 0, _twSpMs = 0;
@@ -6194,6 +6344,7 @@ window.BTW = window.BTW || {};
         }
         if (p.ramCooldown > 0) p.ramCooldown = Math.max(0, p.ramCooldown - dt);
         if (p.sniperKillGraceTimer > 0) p.sniperKillGraceTimer = Math.max(0, p.sniperKillGraceTimer - dt);
+        this.updateTankFrontShield(p, dt);
 
         if (!p.downed) {
           const teamSpd = this.getTeamBuff ? this.getTeamBuff(p, 'speedMult') : 1.0;
@@ -6952,6 +7103,7 @@ window.BTW = window.BTW || {};
       if (p.effects.has('Field')) {
         for (const e of this.enemies) {
           if (!e || e.dead) continue;
+        this.updateTankFrontShield(e, dt);
           if (Math.hypot(e.x - p.x, e.z - p.z) <= 3.5) {
             e.fieldSlowTimer = 0.25;
           }
@@ -6987,6 +7139,7 @@ window.BTW = window.BTW || {};
           this.addParticles(p.x + backX * 0.5, 0.25, p.z + backZ * 0.5, 2, '#ff6600', 1.8, 0.10, 6, 0.25);
           for (const e of this.enemies) {
             if (!e || e.dead) continue;
+        this.updateTankFrontShield(e, dt);
             const dx = e.x - p.x;
             const dz = e.z - p.z;
             const d = Math.hypot(dx, dz);
@@ -7102,6 +7255,7 @@ window.BTW = window.BTW || {};
     updateEnemyStatusEffects(dt) {
       for (const e of this.enemies) {
         if (!e || e.dead) continue;
+        this.updateTankFrontShield(e, dt);
         if (e.freezeTimer > 0) {
           e.freezeTimer = Math.max(0, e.freezeTimer - dt);
         }
@@ -7173,6 +7327,106 @@ window.BTW = window.BTW || {};
           killer.overburnerTick = 0;
         }
       }
+    }
+
+    isEnemyEnclosed(e) {
+      if (!e || !this.openBfsDist) return false;
+      const ec = Math.max(0, Math.min(this.cols - 1, Math.floor(e.x)));
+      const er = Math.max(0, Math.min(this.rows - 1, Math.floor(e.z)));
+      return !(this.openBfsDist[er] && this.openBfsDist[er][ec] < 9999);
+    }
+
+    getOpenEmptyStep(fromX, fromZ, toX, toZ) {
+      const sc = Math.max(0, Math.min(this.cols - 1, Math.floor(fromX)));
+      const sr = Math.max(0, Math.min(this.rows - 1, Math.floor(fromZ)));
+      const tc = Math.max(0, Math.min(this.cols - 1, Math.floor(toX)));
+      const tr = Math.max(0, Math.min(this.rows - 1, Math.floor(toZ)));
+      if (sc === tc && sr === tr) {
+        const d = Math.hypot(toX - fromX, toZ - fromZ);
+        if (d < 0.01) return { reachable: true, mx: 0, mz: 0 };
+        return { reachable: true, mx: (toX - fromX) / d, mz: (toZ - fromZ) / d };
+      }
+      const total = this.cols * this.rows;
+      const parent = new Int32Array(total).fill(-1);
+      const visited = new Uint8Array(total);
+      const startIdx = sr * this.cols + sc;
+      const goalIdx = tr * this.cols + tc;
+      const q = [startIdx];
+      visited[startIdx] = 1;
+      let found = false;
+      let head = 0;
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      while (head < q.length) {
+        const cur = q[head++];
+        if (cur === goalIdx) { found = true; break; }
+        const cr = Math.floor(cur / this.cols);
+        const cc = cur % this.cols;
+        for (let i = 0; i < 4; i++) {
+          const nc = cc + dirs[i][0];
+          const nr = cr + dirs[i][1];
+          if (nc < 0 || nc >= this.cols || nr < 0 || nr >= this.rows) continue;
+          const nIdx = nr * this.cols + nc;
+          if (visited[nIdx]) continue;
+          const tile = this.getTile(nc, nr);
+          if (tile.type !== 'empty') continue;
+          visited[nIdx] = 1;
+          parent[nIdx] = cur;
+          q.push(nIdx);
+        }
+      }
+      if (!found) {
+        return { reachable: false, mx: 0, mz: 0 };
+      }
+      let step = goalIdx;
+      while (parent[step] !== -1 && parent[step] !== startIdx) {
+        step = parent[step];
+      }
+      const stepR = Math.floor(step / this.cols);
+      const stepC = step % this.cols;
+      const ang = Math.atan2((stepR + 0.5) - fromZ, (stepC + 0.5) - fromX);
+      return { reachable: true, mx: Math.cos(ang), mz: Math.sin(ang) };
+    }
+
+    pickLocalPatrolTarget(e) {
+      const sc = Math.max(0, Math.min(this.cols - 1, Math.floor(e.x)));
+      const sr = Math.max(0, Math.min(this.rows - 1, Math.floor(e.z)));
+      const total = this.cols * this.rows;
+      const visited = new Uint8Array(total);
+      const startIdx = sr * this.cols + sc;
+      visited[startIdx] = 1;
+      const q = [{ c: sc, r: sr, d: 0 }];
+      const candidates = [];
+      let head = 0;
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      while (head < q.length && q.length < 220) {
+        const cur = q[head++];
+        if (cur.d >= 1) candidates.push(cur);
+        for (let i = 0; i < 4; i++) {
+          const nc = cur.c + dirs[i][0];
+          const nr = cur.r + dirs[i][1];
+          if (nc < 0 || nc >= this.cols || nr < 0 || nr >= this.rows) continue;
+          const nIdx = nr * this.cols + nc;
+          if (visited[nIdx]) continue;
+          const tile = this.getTile(nc, nr);
+          if (tile.type !== 'empty') continue;
+          visited[nIdx] = 1;
+          q.push({ c: nc, r: nr, d: cur.d + 1 });
+        }
+      }
+      if (candidates.length === 0) return null;
+      const preferred = candidates.filter((pt) => pt.d >= 3 && pt.d <= 12);
+      const pool = preferred.length > 0 ? preferred : candidates;
+      let pick = pool[Math.floor(Math.random() * pool.length)];
+      if (pool.length > 1 && e.patrolTarget) {
+        for (let t = 0; t < 4; t++) {
+          const alt = pool[Math.floor(Math.random() * pool.length)];
+          if (Math.hypot((alt.c + 0.5) - e.patrolTarget.x, (alt.r + 0.5) - e.patrolTarget.z) > 1.8) {
+            pick = alt;
+            break;
+          }
+        }
+      }
+      return { x: pick.c + 0.5, z: pick.r + 0.5 };
     }
 
     getFogExploreStep(fromX, fromZ, toX, toZ) {
@@ -7425,6 +7679,23 @@ window.BTW = window.BTW || {};
       }
       if (candidates.length === 0) {
         if (!e.isStationary && this.player && !this.player.dead && !this.player.downed) {
+          const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+          if (this.isCampaignNonFog) {
+            if (!e.patrolTarget || Math.hypot(e.patrolTarget.x - e.x, e.patrolTarget.z - e.z) < 0.75) {
+              e.patrolTarget = this.pickLocalPatrolTarget(e);
+            }
+            if (e.patrolTarget) {
+              const step = this.getOpenEmptyStep(e.x, e.z, e.patrolTarget.x, e.patrolTarget.z);
+              if (step.reachable) {
+                const lookAng = Math.atan2(step.mz, step.mx);
+                e.turretAngle = rotateToward(e.turretAngle, lookAng, 3.8 * dt);
+                this.moveTank(e, step.mx * e.speed * 0.62 * slowMult, step.mz * e.speed * 0.62 * slowMult, dt);
+              } else {
+                e.patrolTarget = null;
+              }
+            }
+            return;
+          }
           if (!e.searchTarget || Math.hypot(e.searchTarget.x - e.x, e.searchTarget.z - e.z) < 1.2) {
             e.searchTarget = this.pickFogExploreTarget(e.id || 0);
           }
@@ -7436,11 +7707,62 @@ window.BTW = window.BTW || {};
           const step = e.searchStepVec;
           const lookAng = Math.atan2(step.mz, step.mx);
           e.turretAngle = rotateToward(e.turretAngle, lookAng, 4.5 * dt);
-          const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
           this.moveTank(e, step.mx * e.speed * 0.85 * slowMult, step.mz * e.speed * 0.85 * slowMult, dt);
         }
         return;
       }
+
+      const runPatrolStep = (slowMult) => {
+        if (e.def && e.def.weaponType === 'laser') e.chargeLaser = 0;
+        if (e.def && e.def.weaponType === 'sniper_rifle') e.sniperCharge = 0;
+        if (e.isStationary) {
+          const base = e.watchAngle !== undefined ? e.watchAngle : (e.turretAngle || 0);
+          const sweep = base + Math.sin((this.elapsed || 0) * 0.9 + (e.id || 0) * 1.7) * 1.1;
+          e.turretAngle = rotateToward(e.turretAngle, sweep, 1.8 * dt);
+          return;
+        }
+        e.patrolPauseTimer = Math.max(0, (e.patrolPauseTimer || 0) - dt);
+        if (e.patrolPauseTimer > 0) {
+          e.turretAngle = rotateToward(e.turretAngle, e.turretAngle + 1.4, 2.2 * dt);
+          return;
+        }
+        if (!e.patrolTarget || Math.hypot(e.patrolTarget.x - e.x, e.patrolTarget.z - e.z) < 0.65) {
+          if (e.patrolTarget) e.patrolPauseTimer = 0.45 + Math.random() * 0.35;
+          e.patrolTarget = this.pickLocalPatrolTarget(e);
+          e.patrolStepTimer = 0;
+          e.patrolStuckTimer = 0;
+        }
+        if (!e.patrolTarget) {
+          e.turretAngle = rotateToward(e.turretAngle, e.turretAngle + 1.2, 1.8 * dt);
+          return;
+        }
+        e.patrolStepTimer = (e.patrolStepTimer || 0) - dt;
+        if (!e.patrolStepVec || e.patrolStepTimer <= 0) {
+          e.patrolStepVec = this.getOpenEmptyStep(e.x, e.z, e.patrolTarget.x, e.patrolTarget.z);
+          e.patrolStepTimer = 0.30 + Math.random() * 0.15;
+        }
+        const pStep = e.patrolStepVec;
+        if (!pStep || !pStep.reachable) {
+          e.patrolTarget = this.pickLocalPatrolTarget(e);
+          e.patrolStepVec = null;
+          return;
+        }
+        const moveAng = Math.atan2(pStep.mz, pStep.mx);
+        const lookSweep = moveAng + Math.sin((this.elapsed || 0) * 1.5 + (e.id || 0)) * 0.35;
+        e.turretAngle = rotateToward(e.turretAngle, lookSweep, 3.4 * dt);
+        const px0 = e.x, pz0 = e.z;
+        this.moveTank(e, pStep.mx * e.speed * 0.62 * slowMult, pStep.mz * e.speed * 0.62 * slowMult, dt);
+        if (Math.hypot(e.x - px0, e.z - pz0) < e.speed * 0.12 * dt) {
+          e.patrolStuckTimer = (e.patrolStuckTimer || 0) + dt;
+          if (e.patrolStuckTimer > 0.75) {
+            e.patrolTarget = this.pickLocalPatrolTarget(e);
+            e.patrolStepVec = null;
+            e.patrolStuckTimer = 0;
+          }
+        } else {
+          e.patrolStuckTimer = 0;
+        }
+      };
 
       let target = candidates[0];
       let bestDist = Math.hypot(target.x - e.x, target.z - e.z);
@@ -7450,6 +7772,19 @@ window.BTW = window.BTW || {};
           bestDist = d;
           target = candidates[i];
         }
+      }
+      if (this.isCampaignNonFog && candidates.length > 1) {
+        let visTarget = null;
+        let visDist = Infinity;
+        for (let i = 0; i < candidates.length; i++) {
+          const cand = candidates[i];
+          const d = Math.hypot(cand.x - e.x, cand.z - e.z);
+          if (d < visDist && this.hasLineOfSight(e.x, e.z, cand.x, cand.z, false)) {
+            visDist = d;
+            visTarget = cand;
+          }
+        }
+        if (visTarget) target = visTarget;
       }
 
       const p = target;
@@ -7464,8 +7799,95 @@ window.BTW = window.BTW || {};
         e.blindedTimer = Math.max(0, e.blindedTimer - dt);
         e.fogMemoryTimer = 0;
       }
-      const clearLOS = !isBlinded && dist <= e.range * 1.25 && this.hasLineOfSight(e.x, e.z, p.x, p.z, false);
-      const softLOS = !isBlinded && !clearLOS && dist <= 6.5 && this.hasLineOfSight(e.x, e.z, p.x, p.z, true);
+      const enclosed = this.isEnemyEnclosed(e);
+      const campVisionDist = this.isCampaignNonFog ? Math.max(40, (this.cols || 30) + (this.rows || 20)) : (e.range * 1.25);
+      const clearLOS = !isBlinded && dist <= campVisionDist && this.hasLineOfSight(e.x, e.z, p.x, p.z, false);
+      const softLOS = !isBlinded && !this.isCampaignNonFog && !enclosed && !clearLOS && dist <= 6.5 && this.hasLineOfSight(e.x, e.z, p.x, p.z, true);
+
+      // Non-Fog Campaign AI: 360° block-occluded LOS, patrol until spotted, investigate last-seen position, never break out of enclosed rooms
+      if (this.isCampaignNonFog) {
+        const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+        if (clearLOS) {
+          if (!e.hasSeenPlayer) {
+            e.hasSeenPlayer = true;
+            this.addTextPopup(e.x, e.z - 0.35, '!', '#ef4444');
+          }
+          e.canSeePlayerNow = true;
+          e.lastSeenPlayerPos = { x: p.x, z: p.z };
+          e.lastSeenWaitTimer = 2.6;
+          e.investigatingLostSight = false;
+          e.patrolTarget = null;
+        } else {
+          e.canSeePlayerNow = false;
+          if (e.hasSeenPlayer && e.lastSeenPlayerPos && !enclosed) {
+            if (!e.investigatingLostSight) {
+              e.investigatingLostSight = true;
+              this.addTextPopup(e.x, e.z - 0.35, '?', '#fbbf24');
+            }
+            if (e.def && e.def.weaponType === 'laser') e.chargeLaser = 0;
+            if (e.def && e.def.weaponType === 'sniper_rifle') e.sniperCharge = 0;
+            const lPos = e.lastSeenPlayerPos;
+            const lDist = Math.hypot(lPos.x - e.x, lPos.z - e.z);
+            if (e.isStationary) {
+              const lAng = Math.atan2(lPos.z - e.z, lPos.x - e.x);
+              const scan = lAng + Math.sin((this.elapsed || 0) * 2.8 + (e.id || 0)) * 0.8;
+              e.turretAngle = rotateToward(e.turretAngle, scan, 3.6 * dt);
+              e.lastSeenWaitTimer = Math.max(0, (e.lastSeenWaitTimer || 0) - dt);
+              if (e.lastSeenWaitTimer <= 0) {
+                e.lastSeenPlayerPos = null;
+                e.investigatingLostSight = false;
+              }
+              return;
+            }
+            e.lastSeenStepTimer = (e.lastSeenStepTimer || 0) - dt;
+            if (!e.lastSeenStepVec || e.lastSeenStepTimer <= 0) {
+              e.lastSeenStepVec = this.getOpenEmptyStep(e.x, e.z, lPos.x, lPos.z);
+              e.lastSeenStepTimer = 0.25;
+            }
+            const lStep = e.lastSeenStepVec;
+            if (!lStep || !lStep.reachable) {
+              e.lastSeenPlayerPos = null;
+              e.investigatingLostSight = false;
+              runPatrolStep(slowMult);
+              return;
+            }
+            if (lDist > 0.85) {
+              const mAng = Math.atan2(lStep.mz, lStep.mx);
+              const scan = mAng + Math.sin((this.elapsed || 0) * 2.6 + (e.id || 0)) * 0.35;
+              e.turretAngle = rotateToward(e.turretAngle, scan, 4.4 * dt);
+              const lx0 = e.x, lz0 = e.z;
+              this.moveTank(e, lStep.mx * e.speed * 0.88 * slowMult, lStep.mz * e.speed * 0.88 * slowMult, dt);
+              if (Math.hypot(e.x - lx0, e.z - lz0) < e.speed * 0.10 * dt) {
+                e.lastSeenStuckTimer = (e.lastSeenStuckTimer || 0) + dt;
+                if (e.lastSeenStuckTimer > 1.0) {
+                  e.lastSeenPlayerPos = null;
+                  e.investigatingLostSight = false;
+                  e.lastSeenStuckTimer = 0;
+                }
+              } else {
+                e.lastSeenStuckTimer = 0;
+              }
+            } else {
+              e.turretAngle = rotateToward(e.turretAngle, e.turretAngle + 2.2, 3.6 * dt);
+              e.lastSeenWaitTimer = Math.max(0, (e.lastSeenWaitTimer || 0) - dt);
+              if (e.lastSeenWaitTimer <= 0) {
+                e.lastSeenPlayerPos = null;
+                e.investigatingLostSight = false;
+              }
+            }
+            return;
+          }
+          runPatrolStep(slowMult);
+          return;
+        }
+      }
+
+      // Enclosed safety in any other campaign mode (e.g. Fog/Siege): patrol inside enclosed area without shooting blocking walls
+      if (enclosed && !clearLOS && !this.isSurvival && !this.isDuel && !this.isTerritory && !this.isSimulator && !this.isStealthMission) {
+        const slowMult = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+        runPatrolStep(slowMult);
+        return;
+      }
 
       // Stealth Mission Perception & Hold / Corner-Peek / Wander AI
       if (this.isStealthMission) {
@@ -7697,6 +8119,21 @@ window.BTW = window.BTW || {};
         }
       }
 
+      // Kamikaze Nitro Bomber: rushes straight at target and blows up on arrival for 40 dmg (requires LOS when enclosed/campaign)
+      if (e.def && e.def.weaponType === 'kamikaze_bomb') {
+        if (dist <= 1.45 && !e.dead && (clearLOS || (!this.isCampaignNonFog && !enclosed))) {
+          this.triggerExplosion(e.x, e.z, 2.2, e.damage || 40, true, {
+            shooterTank: e,
+            shooterId: e.id,
+            owner: e.team || 'enemy'
+          });
+          e.hp = 0;
+          e.dead = true;
+          this.addTextPopup(e.x, e.z - 0.3, 'BOOM!', '#ff5500');
+          return;
+        }
+      }
+
       // Firing check (tighter aim discipline as aiTier increases)
       const alignTol = Math.max(0.16, 0.28 - aiTier * 0.10);
       const aligned = Math.abs(angleDiff(e.turretAngle, aimAngle)) < alignTol;
@@ -7725,7 +8162,7 @@ window.BTW = window.BTW || {};
         } else {
           e.sniperCharge = 0;
         }
-      } else if (!isDozer && (clearLOS || softLOS) && dist <= e.range && aligned && e.fireCooldown <= 0) {
+      } else if (!isDozer && (clearLOS || softLOS) && dist <= e.range && (aligned || (e.def && e.def.weaponType === 'octo_cannon')) && e.fireCooldown <= 0) {
         const rageMult = e.isBoss && e.hp < e.maxHp * 0.5 ? 1.45 : 1.0;
         let eRate = e.fireRate;
         if ((e.hullStyle === 'siege_tank' || (e.def && e.def.hullStyle === 'siege_tank')) && (e.isSieged || (e.siegeProgress || 0) > 0)) {
@@ -7759,9 +8196,20 @@ window.BTW = window.BTW || {};
 
       if (isDozer) {
         // Bulldozer charges straight at opponent to ram with front plow
-        if (clearLOS || dist <= 4.2) {
+        if (clearLOS || (!this.isCampaignNonFog && !enclosed && dist <= 4.2)) {
           moveX = Math.cos(angleToPlayer);
           moveZ = Math.sin(angleToPlayer);
+        } else if (this.isCampaignNonFog || enclosed) {
+          if (enclosed) {
+            const slowMultE = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+            runPatrolStep(slowMultE);
+            return;
+          }
+          const step = this.getOpenEmptyStep(e.x, e.z, p.x, p.z);
+          if (step.reachable) {
+            moveX = step.mx;
+            moveZ = step.mz;
+          }
         } else {
           const cr = Math.floor(e.z);
           const cc = Math.floor(e.x);
@@ -7794,6 +8242,11 @@ window.BTW = window.BTW || {};
             moveZ = Math.sin(tAng);
           }
         }
+      } else if (enclosed) {
+        // Enemy sees target (e.g. across water) but has no walkable exit: patrol inside enclosure without breaking walls
+        const slowMultE = e.shockwaveSlowTimer > 0 ? 0.25 : (e.potionSlowTimer > 0 ? 0.50 : (e.fieldSlowTimer > 0 ? 0.75 : 1.0));
+        runPatrolStep(slowMultE);
+        return;
       } else if (isScout && clearLOS && dist < 7.5) {
         // Recon Scout keeps safe spotting distance while strafing instead of brawling head-on
         moveX = (-Math.cos(angleToPlayer) * 0.75 - Math.sin(angleToPlayer) * e.aiStrafeDir * 0.65);
@@ -7806,6 +8259,12 @@ window.BTW = window.BTW || {};
         // Strafe perpendicular so combat feels dynamic!
         moveX = -Math.sin(angleToPlayer) * e.aiStrafeDir;
         moveZ = Math.cos(angleToPlayer) * e.aiStrafeDir;
+      } else if (this.isCampaignNonFog) {
+        const step = this.getOpenEmptyStep(e.x, e.z, p.x, p.z);
+        if (step.reachable) {
+          moveX = step.mx;
+          moveZ = step.mz;
+        }
       } else {
         // Follow BFS gradient toward player
         const cr = Math.floor(e.z);
@@ -8433,6 +8892,40 @@ window.BTW = window.BTW || {};
               }
             }
           }
+
+          // Check hitting 3-wide front energy shields (allies/owner shoot right through because targets only contains hostile tanks)
+          for (const st of targets) {
+            if (!st || st.dead || st.downed || !st.frontShield || st.frontShield.hp <= 0) continue;
+            if (st === b.shooterTank || (b.shooterId != null && st.id === b.shooterId)) continue;
+            const S = st.scale || 1.0;
+            const cosB = Math.cos(st.bodyAngle || 0);
+            const sinB = Math.sin(st.bodyAngle || 0);
+            const scx = st.x + cosB * 0.72 * S;
+            const scz = st.z + sinB * 0.72 * S;
+            const dx = b.x - scx;
+            const dz = b.z - scz;
+            const fwd = dx * cosB + dz * sinB;
+            const lat = -dx * sinB + dz * cosB;
+            if (Math.abs(fwd) <= 0.35 * S && Math.abs(lat) <= 1.55 * S) {
+              st.frontShield.hp = Math.max(0, st.frontShield.hp - 1);
+              if (st.frontShield.hp <= 0) {
+                st.frontShield.regenTimer = 10.0;
+                this.addTextPopup(scx, scz, 'SHIELD BROKEN!', '#ef4444');
+              } else {
+                const hitCol = st.frontShield.hp === 2 ? '#c026d3' : '#ef4444';
+                this.addTextPopup(scx, scz, `SHIELD ${st.frontShield.hp}/3`, hitCol);
+              }
+              if (window.BTW && window.BTW.Audio && typeof window.BTW.Audio.ricochet === 'function') {
+                window.BTW.Audio.ricochet();
+              }
+              if (!this.isSimulator) {
+                this.addParticles(b.x, 0.45, b.z, 6, st.frontShield.hp >= 2 ? '#38bdf8' : '#ef4444', 3.6, 0.12, 8, 0.9);
+              }
+              b.life = 0;
+              break;
+            }
+          }
+          if (b.life <= 0) break;
 
           // Check hitting tanks
           for (const t of targets) {

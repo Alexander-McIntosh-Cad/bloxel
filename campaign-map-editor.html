@@ -1,0 +1,1577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Block Tank Wars — Campaign Map Creator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #090d16;
+      --bg-panel: #101827;
+      --bg-card: #162033;
+      --border: #2b3c58;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --gold: #f5b935;
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top, #132038 0%, #090d16 65%);
+      color: var(--text);
+      font-family: 'Chakra Petch', system-ui, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-rows: 58px 1fr 28px;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: rgba(12, 18, 30, 0.96);
+      border-bottom: 2px solid var(--border);
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, #f5b935, #d97706);
+      color: #0b101b;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 9px;
+      padding: 5px 8px;
+      border-radius: 4px;
+      font-weight: bold;
+    }
+
+    .brand-title {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 13px;
+      letter-spacing: 0.6px;
+      color: #fff;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid #3c4f6e;
+      background: linear-gradient(180deg, #1f2d45, #152033);
+      color: #f1f5f9;
+      font-family: 'Chakra Petch', sans-serif;
+      font-weight: 700;
+      font-size: 12.5px;
+      letter-spacing: 0.4px;
+      padding: 7px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.08s ease, border-color 0.15s ease, filter 0.15s ease;
+    }
+    .btn:hover { filter: brightness(1.14); border-color: #60a5fa; }
+    .btn:active { transform: translateY(1px); }
+    .btn-gold { background: linear-gradient(180deg, #f5b935, #c9860d); color: #0a0f18; border-color: #fde68a; }
+    .btn-green { background: linear-gradient(180deg, #22c55e, #15803d); color: #04130a; border-color: #86efac; }
+    .btn-blue { background: linear-gradient(180deg, #38bdf8, #0284c7); color: #04131f; border-color: #bae6fd; }
+    .btn-purple { background: linear-gradient(180deg, #a855f7, #7e22ce); color: #fff; border-color: #d8b4fe; }
+    .btn-red { background: linear-gradient(180deg, #ef4444, #b91c1c); color: #fff; border-color: #fca5a5; }
+    .btn-sm { padding: 5px 9px; font-size: 11.5px; }
+    .btn.active { outline: 2px solid var(--gold); border-color: var(--gold); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 276px 1fr 310px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      background: rgba(13, 20, 33, 0.94);
+      border-right: 2px solid var(--border);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .sidebar.right {
+      border-right: none;
+      border-left: 2px solid var(--border);
+    }
+
+    .section-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-family: 'Press Start 2P', monospace;
+      color: var(--cyan);
+      margin-bottom: 9px;
+      letter-spacing: 0.4px;
+    }
+
+    .tool-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .sym-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .tile-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      background: #0f1726;
+      border: 1.5px solid #2b3c58;
+      border-radius: 6px;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      transition: all 0.12s ease;
+    }
+    .tile-btn:hover { border-color: #60a5fa; background: #142136; }
+    .tile-btn.active {
+      border-color: var(--gold);
+      background: rgba(245, 185, 53, 0.16);
+      box-shadow: 0 0 0 1px rgba(245, 185, 53, 0.4);
+    }
+    .tile-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .tile-meta { min-width: 0; }
+    .tile-name { font-size: 12px; font-weight: 700; line-height: 1.1; }
+    .tile-sub { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .canvas-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at center, rgba(56, 189, 248, 0.08), transparent 65%),
+        #070b12;
+      padding: 14px;
+    }
+
+    .stage-toolbar {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      gap: 8px;
+      z-index: 5;
+    }
+    .stage-toolbar > * { pointer-events: auto; }
+
+    .pill-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(12, 18, 30, 0.9);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    canvas#map-canvas {
+      border: 2px solid #3c4f6e;
+      border-radius: 6px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+      cursor: crosshair;
+      background: #141c2b;
+      max-width: 100%;
+      max-height: calc(100% - 46px);
+      margin-top: 30px;
+    }
+
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .field-row label {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .input, select, textarea {
+      width: 100%;
+      background: #0b111d;
+      border: 1px solid #334666;
+      color: #f8fafc;
+      border-radius: 5px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+    .input:focus, select:focus, textarea:focus { border-color: var(--cyan); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .preset-grid { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+
+    .stat-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .stat-chip {
+      background: #0c1322;
+      border: 1px solid #26354e;
+      border-radius: 5px;
+      padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .stat-chip strong { color: #fff; }
+    .status-note {
+      margin-top: 8px;
+      padding: 7px 9px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      line-height: 1.35;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+    }
+    .status-note.warn {
+      background: rgba(245, 185, 53, 0.12);
+      border-color: rgba(245, 185, 53, 0.45);
+      color: #fde68a;
+    }
+
+    .saved-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .saved-item {
+      background: #0d1524;
+      border: 1px solid #2b3c58;
+      border-radius: 6px;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .saved-item.active { border-color: var(--gold); }
+    .saved-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+    .saved-item-sub { font-size: 10.5px; color: var(--muted); }
+    .saved-item-actions { display: flex; gap: 5px; }
+
+    .statusbar {
+      background: #0b101b;
+      border-top: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* Export/Import Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 15, 0.8);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 20px;
+    }
+    .modal-backdrop.active { display: flex; }
+    .modal-card {
+      width: min(740px, 96vw);
+      max-height: 88vh;
+      background: var(--bg-panel);
+      border: 2px solid var(--cyan);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .toast {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #10243d;
+      border: 1px solid var(--cyan);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 13px;
+      z-index: 80;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">EDITOR</span>
+        <span class="brand-title">CAMPAIGN MAP CREATOR</span>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-sm" id="btn-new-map" title="Start a blank bordered map">NEW MAP</button>
+        <button class="btn btn-sm" id="btn-load-template" title="Load a Campaign I map to inspect or remix">REMIX TEMPLATE</button>
+        <button class="btn btn-sm" id="btn-import-modal">IMPORT</button>
+        <button class="btn btn-sm btn-purple" id="btn-export-modal">EXPORT / CODE</button>
+        <button class="btn btn-sm btn-blue" id="btn-save-map">SAVE MAP</button>
+        <button class="btn btn-sm btn-green" id="btn-playtest-map">▶ PLAYTEST IN GAME</button>
+        <a class="btn btn-sm btn-gold" href="index.html" target="_self" style="text-decoration:none;">← OPEN GAME</a>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- LEFT SIDEBAR: TOOLS & BLOCK PALETTE -->
+      <aside class="sidebar">
+        <div class="section-box">
+          <div class="section-title">DRAW TOOLS</div>
+          <div class="tool-row">
+            <button class="btn btn-sm active" data-tool="brush" title="Brush (B)">BRUSH</button>
+            <button class="btn btn-sm" data-tool="line" title="Line (L)">LINE</button>
+            <button class="btn btn-sm" data-tool="rect" title="Filled Rectangle (R)">RECT</button>
+            <button class="btn btn-sm" data-tool="fill" title="Bucket Flood Fill (F)">FILL</button>
+            <button class="btn btn-sm" data-tool="erase" title="Eraser / Floor (E)">ERASE</button>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+            <span style="font-size:11px; color:var(--muted); font-weight:700;">SYMMETRY</span>
+            <div class="sym-row" style="flex:1;">
+              <button class="btn btn-sm active" data-sym="none">OFF</button>
+              <button class="btn btn-sm" data-sym="x" title="Mirror Left/Right">↔ X</button>
+              <button class="btn btn-sm" data-sym="y" title="Mirror Top/Bottom">↕ Y</button>
+              <button class="btn btn-sm" data-sym="both" title="4-Way Symmetry">✛ XY</button>
+            </div>
+          </div>
+          <div class="grid-2">
+            <button class="btn btn-sm" id="btn-undo">↶ UNDO (Ctrl+Z)</button>
+            <button class="btn btn-sm" id="btn-redo">↷ REDO (Ctrl+Y)</button>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title">BLOCKS &amp; HAZARDS</div>
+          <div class="palette-grid" id="palette-blocks"></div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title">SPAWN LOCATIONS</div>
+          <div class="palette-grid" id="palette-spawns" style="grid-template-columns:1fr;"></div>
+          <div style="font-size:11px; color:var(--muted); margin-top:8px; line-height:1.35;">
+            Place <strong style="color:#f87171;">Enemy Spawn Locations (*)</strong> wherever enemies could spawn (open halls or inside enclosed rooms). Each Campaign level automatically decides which enemies spawn inside them!
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER CANVAS -->
+      <main class="canvas-stage">
+        <div class="stage-toolbar">
+          <div class="pill-group">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" id="chk-show-enclosed" checked />
+              <span>Highlight Enclosed Areas</span>
+            </label>
+            <span style="color:#475569;">|</span>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" id="chk-show-grid" checked />
+              <span>Grid</span>
+            </label>
+          </div>
+
+          <div class="pill-group">
+            <span style="color:var(--gold); font-weight:700;">LVL PREVIEW:</span>
+            <input type="number" id="input-preview-level" min="1" max="210" value="1" class="input" style="width:62px; padding:3px 6px; font-size:12px;" />
+            <button class="btn btn-sm btn-purple" id="btn-toggle-spawn-preview">PREVIEW SPAWNS: OFF</button>
+            <button class="btn btn-sm" id="btn-reroll-preview" title="Preview another seed placement inside your spawn zones">🎲</button>
+          </div>
+        </div>
+
+        <canvas id="map-canvas"></canvas>
+      </main>
+
+      <!-- RIGHT SIDEBAR: SETTINGS, ANALYZER & SAVED MAPS -->
+      <aside class="sidebar right">
+        <div class="section-box">
+          <div class="section-title">MAP SETTINGS</div>
+          <div class="field-row">
+            <label>Map Name</label>
+            <input type="text" id="input-map-name" class="input" value="Fortress Courtyard" maxlength="40" />
+          </div>
+          <div class="grid-2">
+            <div class="field-row">
+              <label>Biome</label>
+              <select id="sel-map-biome">
+                <option value="city">City Sector</option>
+                <option value="ice">Ice Sector</option>
+                <option value="desert">Desert Dunes</option>
+                <option value="volcano">Volcano Core</option>
+                <option value="cyber">Cyber Matrix</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label>Visibility</label>
+              <select id="sel-map-fog">
+                <option value="0">Standard (360° LOS)</option>
+                <option value="1">Fog of War</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field-row">
+              <label>Cols (Width)</label>
+              <input type="number" id="input-cols" class="input" min="11" max="49" value="27" />
+            </div>
+            <div class="field-row">
+              <label>Rows (Height)</label>
+              <input type="number" id="input-rows" class="input" min="11" max="31" value="15" />
+            </div>
+          </div>
+          <div class="grid-2" style="margin-bottom:6px;">
+            <button class="btn btn-sm" id="btn-apply-size">RESIZE GRID</button>
+            <button class="btn btn-sm" id="btn-frame-steel">FRAME # WALLS</button>
+          </div>
+          <div class="preset-grid">
+            <button class="btn btn-sm" data-size="25x15">25×15</button>
+            <button class="btn btn-sm" data-size="27x15">27×15</button>
+            <button class="btn btn-sm" data-size="29x17">29×17</button>
+            <button class="btn btn-sm" data-size="35x21">35×21</button>
+            <button class="btn btn-sm btn-red" id="btn-clear-interior" style="margin-left:auto;">CLEAR INTERIOR</button>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <div class="section-title">MAP ANALYZER</div>
+          <div class="stat-list">
+            <div class="stat-chip"><span>Player (P)</span><strong id="stat-player">1</strong></div>
+            <div class="stat-chip"><span>Spawn Tiles (*)</span><strong id="stat-spawns">0</strong></div>
+            <div class="stat-chip"><span>Spawn Zones</span><strong id="stat-zones">0</strong></div>
+            <div class="stat-chip"><span>Enclosed (*)</span><strong id="stat-enclosed">0</strong></div>
+            <div class="stat-chip"><span>Steel / Brick</span><strong id="stat-walls">0 / 0</strong></div>
+            <div class="stat-chip"><span>Gates / Keys</span><strong id="stat-gates">0 / 0</strong></div>
+          </div>
+          <div id="analyzer-note" class="status-note">Ready. Paint blocks &amp; Enemy Spawn Locations (*).</div>
+        </div>
+
+        <div class="section-box" style="flex:1; display:flex; flex-direction:column; min-height:170px;">
+          <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
+            <span>SAVED CAMPAIGN MAPS</span>
+            <span id="saved-count" style="color:var(--gold);">0</span>
+          </div>
+          <div class="saved-list" id="saved-maps-list"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="statusbar">
+      <div id="status-cursor">Tile: (-, -) • Left-Click: Paint • Right-Click: Floor (.)</div>
+      <div>Hotkeys: B Brush • L Line • R Rect • F Fill • E Erase • Ctrl+Z Undo • Ctrl+Y Redo</div>
+    </footer>
+  </div>
+
+  <!-- IMPORT / EXPORT MODAL -->
+  <div id="io-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="section-title" id="io-modal-title" style="margin:0;">EXPORT / CODE</div>
+        <button class="btn btn-sm" id="btn-close-io">CLOSE</button>
+      </div>
+      <div id="io-mode-tabs" style="display:flex; gap:6px;">
+        <button class="btn btn-sm btn-gold" id="btn-io-json">MAP JSON</button>
+        <button class="btn btn-sm" id="btn-io-js">DATA.JS SNIPPET</button>
+        <button class="btn btn-sm" id="btn-io-ascii">ASCII GRID</button>
+      </div>
+      <textarea id="io-textarea" rows="16" spellcheck="false" style="font-family:monospace; font-size:12px; line-height:1.4;"></textarea>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn btn-sm" id="btn-io-copy">COPY TO CLIPBOARD</button>
+        <button class="btn btn-sm btn-blue" id="btn-io-download">DOWNLOAD .JSON</button>
+        <button class="btn btn-sm btn-green" id="btn-io-apply" style="display:none;">APPLY IMPORT</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Saved!</div>
+
+  <script>
+    window.BTW = window.BTW || {};
+  </script>
+  <script src="js/data.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const PALETTE_ITEMS = [
+        { char: '.', name: 'Floor', sub: 'Open ground', swatchBg: '#1e293b', swatchFg: '#64748b', glyph: '·', group: 'blocks' },
+        { char: '#', name: 'Steel Wall', sub: 'Indestructible', swatchBg: '#5a6675', swatchFg: '#e2e8f0', glyph: '#', group: 'blocks' },
+        { char: '=', name: 'Brick Wall', sub: 'Breakable (60 HP)', swatchBg: '#b35432', swatchFg: '#ffe4d6', glyph: '=', group: 'blocks' },
+        { char: 'C', name: 'Supply Crate', sub: 'Loot cover (35 HP)', swatchBg: '#9e7846', swatchFg: '#fef3c7', glyph: 'C', group: 'blocks' },
+        { char: 'X', name: 'TNT Barrel', sub: 'Explosive (25 HP)', swatchBg: '#dc2626', swatchFg: '#fef08a', glyph: 'X', group: 'blocks' },
+        { char: '~', name: 'Water Trench', sub: 'Blocks tanks only', swatchBg: '#0e7490', swatchFg: '#bae6fd', glyph: '~', group: 'blocks' },
+        { char: 'G', name: 'Laser Gate', sub: 'Locked by Keys', swatchBg: '#9f1239', swatchFg: '#fda4af', glyph: 'G', group: 'blocks' },
+        { char: 'K', name: 'Gate Key', sub: 'Opens Laser Gates', swatchBg: '#ca8a04', swatchFg: '#fef08a', glyph: 'K', group: 'blocks' },
+        { char: 'M', name: 'Landmine', sub: 'Hazard trap', swatchBg: '#7f1d1d', swatchFg: '#fca5a5', glyph: 'M', group: 'blocks' },
+        { char: 'P', name: 'Player Spawn', sub: 'Start point (1 max)', swatchBg: '#2563eb', swatchFg: '#eff6ff', glyph: 'P', group: 'spawns' },
+        { char: '*', name: 'Enemy Spawn Zone', sub: 'Where enemies could spawn', swatchBg: '#7c2d12', swatchFg: '#fca5a5', glyph: '*', group: 'spawns' }
+      ];
+
+      const canvas = document.getElementById('map-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const state = {
+        id: null,
+        name: 'Fortress Courtyard',
+        biome: 'city',
+        fogOfWar: false,
+        cols: 27,
+        rows: 15,
+        grid: [],
+        activeChar: '*',
+        tool: 'brush', // brush | line | rect | fill | erase
+        symmetry: 'none', // none | x | y | both
+        showEnclosed: true,
+        showGrid: true,
+        previewSpawns: false,
+        previewLevel: 1,
+        previewSeedOffset: 0,
+        undoStack: [],
+        redoStack: [],
+        savedMaps: [],
+        dragging: false,
+        dragErase: false,
+        dragStart: null,
+        hoverCell: null,
+        previewPlacements: null,
+        enclosedMask: null
+      };
+
+      function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => t.classList.remove('show'), 2200);
+      }
+
+      function cloneGrid(g) {
+        return g.map((r) => r.slice());
+      }
+
+      function pushUndo() {
+        state.undoStack.push(cloneGrid(state.grid));
+        if (state.undoStack.length > 80) state.undoStack.shift();
+        state.redoStack.length = 0;
+      }
+
+      function makeBlankGrid(cols, rows) {
+        const g = [];
+        for (let r = 0; r < rows; r++) {
+          const row = [];
+          for (let c = 0; c < cols; c++) {
+            const border = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
+            row.push(border ? '#' : '.');
+          }
+          g.push(row);
+        }
+        // Starter Player spawn + sample enclosed area + sample spawn zones
+        const midR = Math.floor(rows / 2);
+        g[midR][2] = 'P';
+        return g;
+      }
+
+      function makeStarterDemoGrid() {
+        const g = makeBlankGrid(27, 15);
+        // Enclosed room on top-right sealed with bricks '=' and steel '#'
+        for (let c = 17; c <= 23; c++) {
+          g[2][c] = c === 20 ? '=' : '#';
+          g[6][c] = c === 20 ? '=' : '#';
+        }
+        for (let r = 2; r <= 6; r++) {
+          g[r][17] = r === 4 ? '=' : '#';
+          g[r][23] = '#';
+        }
+        g[4][20] = '*';
+        g[4][21] = '*';
+        // Open flank cover & spawn zones
+        g[3][9] = '#'; g[4][9] = '#'; g[5][9] = '='; g[6][9] = '=';
+        g[9][9] = '='; g[10][9] = '='; g[11][9] = '#';
+        g[10][16] = '#'; g[11][16] = '#'; g[11][17] = '=';
+        g[2][13] = '*'; g[3][13] = '*';
+        g[11][22] = '*'; g[12][22] = '*';
+        g[7][13] = 'X'; g[7][14] = 'C';
+        return g;
+      }
+
+      function getMapLines() {
+        return state.grid.map((r) => r.join(''));
+      }
+
+      function loadMapLinesIntoEditor(lines, meta = {}) {
+        if (!Array.isArray(lines) || lines.length === 0) return;
+        const rows = lines.length;
+        const cols = String(lines[0]).length;
+        state.rows = rows;
+        state.cols = cols;
+        state.grid = lines.map((line) => String(line).padEnd(cols, '.').slice(0, cols).split(''));
+        if (meta.id !== undefined) state.id = meta.id;
+        if (meta.name) state.name = meta.name;
+        if (meta.biome) state.biome = meta.biome;
+        if (meta.fogOfWar !== undefined) state.fogOfWar = !!meta.fogOfWar;
+        syncInputsFromState();
+        recomputeAnalysis();
+        renderCanvas();
+      }
+
+      function syncInputsFromState() {
+        document.getElementById('input-map-name').value = state.name;
+        document.getElementById('sel-map-biome').value = state.biome;
+        document.getElementById('sel-map-fog').value = state.fogOfWar ? '1' : '0';
+        document.getElementById('input-cols').value = state.cols;
+        document.getElementById('input-rows').value = state.rows;
+      }
+
+      function buildPalettes() {
+        const blocksWrap = document.getElementById('palette-blocks');
+        const spawnsWrap = document.getElementById('palette-spawns');
+        blocksWrap.innerHTML = '';
+        spawnsWrap.innerHTML = '';
+        for (const item of PALETTE_ITEMS) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tile-btn' + (state.activeChar === item.char ? ' active' : '');
+          btn.dataset.char = item.char;
+          btn.innerHTML = `
+            <div class="tile-swatch" style="background:${item.swatchBg}; color:${item.swatchFg};">${item.glyph}</div>
+            <div class="tile-meta">
+              <div class="tile-name">${item.name}</div>
+              <div class="tile-sub">${item.sub}</div>
+            </div>
+          `;
+          btn.addEventListener('click', () => {
+            state.activeChar = item.char;
+            if (state.tool === 'erase' && item.char !== '.') setTool('brush');
+            updatePaletteUI();
+          });
+          if (item.group === 'spawns') spawnsWrap.appendChild(btn);
+          else blocksWrap.appendChild(btn);
+        }
+      }
+
+      function updatePaletteUI() {
+        document.querySelectorAll('.tile-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.char === state.activeChar);
+        });
+      }
+
+      function setTool(tool) {
+        state.tool = tool;
+        document.querySelectorAll('[data-tool]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.tool === tool);
+        });
+      }
+
+      function setSymmetry(sym) {
+        state.symmetry = sym;
+        document.querySelectorAll('[data-sym]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.sym === sym);
+        });
+      }
+
+      function applyCellWrite(r, c, ch) {
+        if (r < 0 || r >= state.rows || c < 0 || c >= state.cols) return;
+        if (ch === 'P') {
+          // Ensure only one Player spawn exists
+          for (let rr = 0; rr < state.rows; rr++) {
+            for (let cc = 0; cc < state.cols; cc++) {
+              if (state.grid[rr][cc] === 'P') state.grid[rr][cc] = '.';
+            }
+          }
+          state.grid[r][c] = 'P';
+          return;
+        }
+        state.grid[r][c] = ch;
+      }
+
+      function paintWithSymmetry(r, c, ch) {
+        const coords = [[r, c]];
+        if (ch !== 'P') {
+          if (state.symmetry === 'x' || state.symmetry === 'both') coords.push([r, state.cols - 1 - c]);
+          if (state.symmetry === 'y' || state.symmetry === 'both') coords.push([state.rows - 1 - r, c]);
+          if (state.symmetry === 'both') coords.push([state.rows - 1 - r, state.cols - 1 - c]);
+        }
+        for (const [rr, cc] of coords) applyCellWrite(rr, cc, ch);
+      }
+
+      function drawLineCells(r0, c0, r1, c1, ch) {
+        let dr = Math.abs(r1 - r0), dc = Math.abs(c1 - c0);
+        let sr = r0 < r1 ? 1 : -1, sc = c0 < c1 ? 1 : -1;
+        let err = dc - dr;
+        let r = r0, c = c0;
+        while (true) {
+          paintWithSymmetry(r, c, ch);
+          if (r === r1 && c === c1) break;
+          const e2 = 2 * err;
+          if (e2 > -dr) { err -= dr; c += sc; }
+          if (e2 < dc) { err += dc; r += sr; }
+        }
+      }
+
+      function floodFill(startR, startC, newCh) {
+        const oldCh = state.grid[startR][startC];
+        if (oldCh === newCh) return;
+        if (newCh === 'P') {
+          applyCellWrite(startR, startC, 'P');
+          return;
+        }
+        const q = [[startR, startC]];
+        const vis = new Set([`${startR},${startC}`]);
+        let count = 0;
+        while (q.length > 0 && count < 2000) {
+          const [r, c] = q.shift();
+          state.grid[r][c] = newCh;
+          count++;
+          for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr = r + dr, nc = c + dc;
+            const k = `${nr},${nc}`;
+            if (nr >= 0 && nr < state.rows && nc >= 0 && nc < state.cols && !vis.has(k) && state.grid[nr][nc] === oldCh) {
+              vis.add(k);
+              q.push([nr, nc]);
+            }
+          }
+        }
+      }
+
+      function recomputeAnalysis() {
+        const H = state.rows, W = state.cols;
+        let pCount = 0, pR = -1, pC = -1;
+        let steel = 0, brick = 0, gates = 0, keys = 0, spawnTiles = 0;
+        const spawns = [];
+        for (let r = 0; r < H; r++) {
+          for (let c = 0; c < W; c++) {
+            const ch = state.grid[r][c];
+            if (ch === 'P') { pCount++; pR = r; pC = c; }
+            else if (ch === '*') { spawnTiles++; spawns.push([r, c]); }
+            else if (ch === '#') steel++;
+            else if (ch === '=') brick++;
+            else if (ch === 'G') gates++;
+            else if (ch === 'K') keys++;
+          }
+        }
+
+        // Open walkable BFS from P (treats '.' and '*' and 'K'/'M' as open terrain, blocks as solid)
+        const openMask = Array.from({ length: H }, () => new Uint8Array(W));
+        if (pR >= 0) {
+          const q = [[pR, pC]];
+          openMask[pR][pC] = 1;
+          let head = 0;
+          while (head < q.length) {
+            const [cr, cc] = q[head++];
+            for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+              const nr = cr + dr, nc = cc + dc;
+              if (nr < 0 || nr >= H || nc < 0 || nc >= W || openMask[nr][nc]) continue;
+              const ch = state.grid[nr][nc];
+              if (ch === '#' || ch === '=' || ch === 'C' || ch === 'X' || ch === '~' || ch === 'G') continue;
+              openMask[nr][nc] = 1;
+              q.push([nr, nc]);
+            }
+          }
+        }
+        state.enclosedMask = openMask;
+
+        let enclosedSpawns = 0;
+        for (const [sr, sc] of spawns) {
+          if (!openMask[sr][sc]) enclosedSpawns++;
+        }
+
+        let zoneCount = 0;
+        if (window.BTW && window.BTW.Data && typeof window.BTW.Data.populateSpawnLocationsForLevel === 'function') {
+          const res = window.BTW.Data.populateSpawnLocationsForLevel(getMapLines(), state.previewLevel, { seedOffset: state.previewSeedOffset });
+          zoneCount = res.zoneCount || 0;
+          state.previewPlacements = state.previewSpawns ? res.placements : null;
+        }
+
+        document.getElementById('stat-player').textContent = pCount;
+        document.getElementById('stat-spawns').textContent = spawnTiles;
+        document.getElementById('stat-zones').textContent = zoneCount;
+        document.getElementById('stat-enclosed').textContent = enclosedSpawns;
+        document.getElementById('stat-walls').textContent = `${steel} / ${brick}`;
+        document.getElementById('stat-gates').textContent = `${gates} / ${keys}`;
+
+        const noteEl = document.getElementById('analyzer-note');
+        if (pCount === 0) {
+          noteEl.className = 'status-note warn';
+          noteEl.textContent = 'Missing Player Spawn (P). Place one P tile so the player can spawn.';
+        } else if (spawnTiles === 0) {
+          noteEl.className = 'status-note warn';
+          noteEl.textContent = 'Place at least 1 Enemy Spawn Location (*) so Campaign levels know where enemies can spawn.';
+        } else if (gates > 0 && keys === 0) {
+          noteEl.className = 'status-note warn';
+          noteEl.textContent = 'Laser Gates (G) present with 0 Keys (K)! Add at least one Key pickup so gates can open.';
+        } else {
+          noteEl.className = 'status-note';
+          noteEl.textContent = enclosedSpawns > 0
+            ? `Valid! ${zoneCount} spawn zones (${enclosedSpawns} enclosed spawn tiles will patrol inside until their wall breaks).`
+            : `Valid! ${spawnTiles} enemy spawn tiles across ${zoneCount} spawn zones ready for Campaign levels.`;
+        }
+      }
+
+      function computeTileSize() {
+        const stage = canvas.parentElement;
+        const maxW = Math.max(320, stage.clientWidth - 40);
+        const maxH = Math.max(240, stage.clientHeight - 66);
+        return Math.max(16, Math.min(36, Math.floor(Math.min(maxW / state.cols, maxH / state.rows))));
+      }
+
+      function getBiomeFloorColors(biome) {
+        if (biome === 'ice') return ['#1e293b', '#233349'];
+        if (biome === 'desert') return ['#2b2318', '#33291c'];
+        if (biome === 'volcano') return ['#241515', '#2d1919'];
+        if (biome === 'cyber') return ['#0f172a', '#131f38'];
+        return ['#1a2232', '#1f293d'];
+      }
+
+      function renderCanvas() {
+        const ts = computeTileSize();
+        canvas.width = state.cols * ts;
+        canvas.height = state.rows * ts;
+        const [fA, fB] = getBiomeFloorColors(state.biome);
+
+        const placementByKey = new Map();
+        if (state.previewSpawns && Array.isArray(state.previewPlacements)) {
+          for (const pl of state.previewPlacements) {
+            placementByKey.set(`${pl.r},${pl.c}`, pl);
+          }
+        }
+
+        for (let r = 0; r < state.rows; r++) {
+          for (let c = 0; c < state.cols; c++) {
+            const x = c * ts;
+            const y = r * ts;
+            const ch = state.grid[r][c];
+            const isEnclosedFloor = state.showEnclosed && state.enclosedMask && !state.enclosedMask[r][c] &&
+              (ch === '.' || ch === '*' || ch === 'K' || ch === 'M');
+
+            // Base floor
+            ctx.fillStyle = ((r + c) % 2 === 0) ? fA : fB;
+            ctx.fillRect(x, y, ts, ts);
+
+            if (isEnclosedFloor) {
+              ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+              ctx.fillRect(x, y, ts, ts);
+            }
+
+            if (ch === '#') {
+              ctx.fillStyle = '#566475';
+              ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+              ctx.fillStyle = '#758599';
+              ctx.fillRect(x + 2, y + 2, ts - 4, Math.max(3, ts * 0.22));
+              ctx.strokeStyle = '#334155';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x + 1.5, y + 1.5, ts - 3, ts - 3);
+            } else if (ch === '=') {
+              ctx.fillStyle = '#b35432';
+              ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+              ctx.fillStyle = '#d97757';
+              ctx.fillRect(x + 2, y + 3, ts * 0.42, ts * 0.28);
+              ctx.fillRect(x + ts * 0.5, y + ts * 0.52, ts * 0.42, ts * 0.28);
+            } else if (ch === 'C') {
+              ctx.fillStyle = '#9e7846';
+              ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+              ctx.strokeStyle = '#5c401d';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(x + 3, y + 3, ts - 6, ts - 6);
+              ctx.beginPath();
+              ctx.moveTo(x + 3, y + 3);
+              ctx.lineTo(x + ts - 3, y + ts - 3);
+              ctx.stroke();
+            } else if (ch === 'X') {
+              ctx.fillStyle = '#dc2626';
+              ctx.beginPath();
+              ctx.arc(x + ts / 2, y + ts / 2, ts * 0.36, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#fde047';
+              ctx.fillRect(x + ts * 0.26, y + ts * 0.44, ts * 0.48, ts * 0.14);
+            } else if (ch === '~') {
+              ctx.fillStyle = '#0e7490';
+              ctx.fillRect(x, y, ts, ts);
+              ctx.strokeStyle = '#67e8f9';
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.moveTo(x + ts * 0.2, y + ts * 0.4);
+              ctx.quadraticCurveTo(x + ts * 0.5, y + ts * 0.25, x + ts * 0.8, y + ts * 0.4);
+              ctx.stroke();
+            } else if (ch === 'G') {
+              ctx.fillStyle = '#4c0519';
+              ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
+              ctx.fillStyle = '#fb7185';
+              ctx.fillRect(x + 1, y + ts * 0.42, ts - 2, ts * 0.16);
+            } else if (ch === 'K') {
+              ctx.fillStyle = '#facc15';
+              ctx.beginPath();
+              ctx.arc(x + ts * 0.38, y + ts * 0.5, ts * 0.18, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillRect(x + ts * 0.48, y + ts * 0.45, ts * 0.34, ts * 0.1);
+            } else if (ch === 'M') {
+              ctx.fillStyle = '#334155';
+              ctx.beginPath();
+              ctx.arc(x + ts / 2, y + ts / 2, ts * 0.28, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#ef4444';
+              ctx.beginPath();
+              ctx.arc(x + ts / 2, y + ts / 2, ts * 0.12, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (ch === 'P') {
+              ctx.fillStyle = '#2563eb';
+              ctx.fillRect(x + ts * 0.18, y + ts * 0.18, ts * 0.64, ts * 0.64);
+              ctx.fillStyle = '#93c5fd';
+              ctx.fillRect(x + ts * 0.45, y + ts * 0.42, ts * 0.42, ts * 0.16);
+              ctx.fillStyle = '#fff';
+              ctx.font = `bold ${Math.max(10, Math.floor(ts * 0.44))}px sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('P', x + ts / 2, y + ts / 2);
+            } else if (ch === '*') {
+              ctx.save();
+              ctx.strokeStyle = isEnclosedFloor ? '#c084fc' : '#f87171';
+              ctx.lineWidth = 1.8;
+              ctx.setLineDash([3, 2]);
+              ctx.strokeRect(x + 2, y + 2, ts - 4, ts - 4);
+              ctx.restore();
+
+              const pl = placementByKey.get(`${r},${c}`);
+              if (pl) {
+                const eDef = window.BTW && window.BTW.Data && window.BTW.Data.ENEMIES && window.BTW.Data.ENEMIES[({ O: '10', N: '11', D: '12', F: '13' }[pl.code] || pl.code)];
+                ctx.fillStyle = (eDef && eDef.hullColor) || '#ef4444';
+                ctx.fillRect(x + ts * 0.18, y + ts * 0.18, ts * 0.64, ts * 0.64);
+                ctx.fillStyle = '#fff';
+                ctx.font = `bold ${Math.max(10, Math.floor(ts * 0.42))}px monospace`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(pl.code, x + ts / 2, y + ts / 2);
+              } else {
+                ctx.fillStyle = isEnclosedFloor ? '#d8b4fe' : '#fca5a5';
+                ctx.font = `bold ${Math.max(12, Math.floor(ts * 0.56))}px monospace`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('*', x + ts / 2, y + ts / 2 + 2);
+              }
+            }
+
+            if (isEnclosedFloor) {
+              ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x + 0.5, y + 0.5, ts - 1, ts - 1);
+            }
+
+            if (state.showGrid) {
+              ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+              ctx.lineWidth = 1;
+              ctx.strokeRect(x, y, ts, ts);
+            }
+          }
+        }
+
+        // Hover preview / shape preview
+        if (state.hoverCell) {
+          const { r, c } = state.hoverCell;
+          ctx.save();
+          ctx.strokeStyle = '#f5b935';
+          ctx.lineWidth = 2;
+          if (state.dragging && state.dragStart && (state.tool === 'rect' || state.tool === 'line')) {
+            if (state.tool === 'rect') {
+              const minR = Math.min(state.dragStart.r, r);
+              const maxR = Math.max(state.dragStart.r, r);
+              const minC = Math.min(state.dragStart.c, c);
+              const maxC = Math.max(state.dragStart.c, c);
+              ctx.fillStyle = 'rgba(245, 185, 53, 0.22)';
+              ctx.fillRect(minC * ts, minR * ts, (maxC - minC + 1) * ts, (maxR - minR + 1) * ts);
+              ctx.strokeRect(minC * ts, minR * ts, (maxC - minC + 1) * ts, (maxR - minR + 1) * ts);
+            } else {
+              ctx.beginPath();
+              ctx.moveTo((state.dragStart.c + 0.5) * ts, (state.dragStart.r + 0.5) * ts);
+              ctx.lineTo((c + 0.5) * ts, (r + 0.5) * ts);
+              ctx.stroke();
+            }
+          } else {
+            ctx.strokeRect(c * ts + 1, r * ts + 1, ts - 2, ts - 2);
+          }
+          ctx.restore();
+        }
+      }
+
+      function getCellFromMouse(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const ts = canvas.width / state.cols;
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const px = (evt.clientX - rect.left) * scaleX;
+        const py = (evt.clientY - rect.top) * scaleY;
+        const c = Math.max(0, Math.min(state.cols - 1, Math.floor(px / ts)));
+        const r = Math.max(0, Math.min(state.rows - 1, Math.floor(py / ts)));
+        return { r, c };
+      }
+
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      canvas.addEventListener('mousedown', (e) => {
+        const cell = getCellFromMouse(e);
+        const isErase = e.button === 2 || state.tool === 'erase';
+        const ch = isErase ? '.' : state.activeChar;
+        state.hoverCell = cell;
+
+        if (state.tool === 'fill' && !isErase) {
+          pushUndo();
+          floodFill(cell.r, cell.c, ch);
+          recomputeAnalysis();
+          renderCanvas();
+          return;
+        }
+
+        state.dragging = true;
+        state.dragErase = isErase;
+        state.dragStart = cell;
+        pushUndo();
+
+        if (isErase || state.tool === 'brush' || state.tool === 'erase') {
+          paintWithSymmetry(cell.r, cell.c, ch);
+          recomputeAnalysis();
+        }
+        renderCanvas();
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+        if (!inside && !state.dragging) {
+          if (state.hoverCell) {
+            state.hoverCell = null;
+            renderCanvas();
+          }
+          return;
+        }
+        const cell = getCellFromMouse(e);
+        state.hoverCell = cell;
+
+        const enclosed = state.enclosedMask && !state.enclosedMask[cell.r][cell.c];
+        document.getElementById('status-cursor').textContent =
+          `Tile: (col ${cell.c}, row ${cell.r}) • Char: '${state.grid[cell.r][cell.c]}' • ${enclosed ? 'ENCLOSED AREA' : 'Open Reachable'} • Left: Paint • Right: Floor`;
+
+        if (state.dragging) {
+          const ch = state.dragErase ? '.' : state.activeChar;
+          if (state.dragErase || state.tool === 'brush' || state.tool === 'erase') {
+            paintWithSymmetry(cell.r, cell.c, ch);
+            recomputeAnalysis();
+          }
+        }
+        renderCanvas();
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!state.dragging) return;
+        const ch = state.dragErase ? '.' : state.activeChar;
+        if (!state.dragErase && state.dragStart && state.hoverCell) {
+          if (state.tool === 'line') {
+            drawLineCells(state.dragStart.r, state.dragStart.c, state.hoverCell.r, state.hoverCell.c, ch);
+          } else if (state.tool === 'rect') {
+            const minR = Math.min(state.dragStart.r, state.hoverCell.r);
+            const maxR = Math.max(state.dragStart.r, state.hoverCell.r);
+            const minC = Math.min(state.dragStart.c, state.hoverCell.c);
+            const maxC = Math.max(state.dragStart.c, state.hoverCell.c);
+            for (let r = minR; r <= maxR; r++) {
+              for (let c = minC; c <= maxC; c++) {
+                paintWithSymmetry(r, c, ch);
+              }
+            }
+          }
+        }
+        state.dragging = false;
+        state.dragStart = null;
+        recomputeAnalysis();
+        renderCanvas();
+      });
+
+      // Undo / Redo & Shortcuts
+      function undo() {
+        if (state.undoStack.length === 0) return;
+        state.redoStack.push(cloneGrid(state.grid));
+        state.grid = state.undoStack.pop();
+        state.rows = state.grid.length;
+        state.cols = state.grid[0].length;
+        syncInputsFromState();
+        recomputeAnalysis();
+        renderCanvas();
+      }
+
+      function redo() {
+        if (state.redoStack.length === 0) return;
+        state.undoStack.push(cloneGrid(state.grid));
+        state.grid = state.redoStack.pop();
+        state.rows = state.grid.length;
+        state.cols = state.grid[0].length;
+        syncInputsFromState();
+        recomputeAnalysis();
+        renderCanvas();
+      }
+
+      document.getElementById('btn-undo').addEventListener('click', undo);
+      document.getElementById('btn-redo').addEventListener('click', redo);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+        const k = e.key.toLowerCase();
+        if (k === 'b') setTool('brush');
+        else if (k === 'l') setTool('line');
+        else if (k === 'r') setTool('rect');
+        else if (k === 'f') setTool('fill');
+        else if (k === 'e') setTool('erase');
+      });
+
+      document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+      document.querySelectorAll('[data-sym]').forEach((b) => b.addEventListener('click', () => setSymmetry(b.dataset.sym)));
+
+      document.getElementById('chk-show-enclosed').addEventListener('change', (e) => {
+        state.showEnclosed = !!e.target.checked;
+        renderCanvas();
+      });
+      document.getElementById('chk-show-grid').addEventListener('change', (e) => {
+        state.showGrid = !!e.target.checked;
+        renderCanvas();
+      });
+
+      document.getElementById('input-preview-level').addEventListener('change', (e) => {
+        state.previewLevel = Math.max(1, Math.min(210, parseInt(e.target.value, 10) || 1));
+        e.target.value = state.previewLevel;
+        recomputeAnalysis();
+        renderCanvas();
+      });
+
+      document.getElementById('btn-toggle-spawn-preview').addEventListener('click', () => {
+        state.previewSpawns = !state.previewSpawns;
+        const btn = document.getElementById('btn-toggle-spawn-preview');
+        btn.textContent = state.previewSpawns ? 'PREVIEW SPAWNS: ON' : 'PREVIEW SPAWNS: OFF';
+        btn.classList.toggle('active', state.previewSpawns);
+        recomputeAnalysis();
+        renderCanvas();
+      });
+
+      document.getElementById('btn-reroll-preview').addEventListener('click', () => {
+        state.previewSeedOffset = (state.previewSeedOffset + 1) % 9999;
+        if (!state.previewSpawns) {
+          state.previewSpawns = true;
+          const btn = document.getElementById('btn-toggle-spawn-preview');
+          btn.textContent = 'PREVIEW SPAWNS: ON';
+          btn.classList.add('active');
+        }
+        recomputeAnalysis();
+        renderCanvas();
+      });
+
+      // Map Settings bindings
+      document.getElementById('input-map-name').addEventListener('input', (e) => {
+        state.name = e.target.value || 'Custom Map';
+      });
+      document.getElementById('sel-map-biome').addEventListener('change', (e) => {
+        state.biome = e.target.value;
+        renderCanvas();
+      });
+      document.getElementById('sel-map-fog').addEventListener('change', (e) => {
+        state.fogOfWar = e.target.value === '1';
+      });
+
+      function resizeGrid(newCols, newRows) {
+        newCols = Math.max(11, Math.min(49, Math.floor(newCols) || 27));
+        newRows = Math.max(11, Math.min(31, Math.floor(newRows) || 15));
+        pushUndo();
+        const next = [];
+        for (let r = 0; r < newRows; r++) {
+          const row = [];
+          for (let c = 0; c < newCols; c++) {
+            const border = r === 0 || r === newRows - 1 || c === 0 || c === newCols - 1;
+            if (r < state.rows && c < state.cols && !border && r !== state.rows - 1 && c !== state.cols - 1) {
+              row.push(state.grid[r][c]);
+            } else {
+              row.push(border ? '#' : '.');
+            }
+          }
+          next.push(row);
+        }
+        state.cols = newCols;
+        state.rows = newRows;
+        state.grid = next;
+        syncInputsFromState();
+        recomputeAnalysis();
+        renderCanvas();
+      }
+
+      document.getElementById('btn-apply-size').addEventListener('click', () => {
+        resizeGrid(parseInt(document.getElementById('input-cols').value, 10), parseInt(document.getElementById('input-rows').value, 10));
+      });
+      document.querySelectorAll('[data-size]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [w, h] = b.dataset.size.split('x').map(Number);
+          resizeGrid(w, h);
+        });
+      });
+
+      document.getElementById('btn-frame-steel').addEventListener('click', () => {
+        pushUndo();
+        for (let r = 0; r < state.rows; r++) {
+          state.grid[r][0] = '#';
+          state.grid[r][state.cols - 1] = '#';
+        }
+        for (let c = 0; c < state.cols; c++) {
+          state.grid[0][c] = '#';
+          state.grid[state.rows - 1][c] = '#';
+        }
+        recomputeAnalysis();
+        renderCanvas();
+      });
+
+      document.getElementById('btn-clear-interior').addEventListener('click', () => {
+        pushUndo();
+        for (let r = 1; r < state.rows - 1; r++) {
+          for (let c = 1; c < state.cols - 1; c++) {
+            state.grid[r][c] = '.';
+          }
+        }
+        state.grid[Math.floor(state.rows / 2)][2] = 'P';
+        recomputeAnalysis();
+        renderCanvas();
+      });
+
+      document.getElementById('btn-new-map').addEventListener('click', () => {
+        pushUndo();
+        state.id = null;
+        state.name = `Custom Arena ${state.savedMaps.length + 1}`;
+        state.grid = makeBlankGrid(state.cols, state.rows);
+        syncInputsFromState();
+        recomputeAnalysis();
+        renderCanvas();
+        showToast('Created blank bordered map');
+      });
+
+      document.getElementById('btn-load-template').addEventListener('click', () => {
+        const levels = (window.BTW && window.BTW.Data && window.BTW.Data.LEVELS) || [];
+        if (levels.length === 0) return;
+        const choice = prompt(`Enter Campaign 1 level number (1–${Math.min(30, levels.length)}) to load & convert enemy spots into '*':`, '1');
+        if (!choice) return;
+        const num = Math.max(1, Math.min(levels.length, parseInt(choice, 10) || 1));
+        const lvl = levels[num - 1];
+        pushUndo();
+        const blockChars = new Set(['.', '#', '=', 'C', 'X', '~', 'G', 'K', 'M', 'P']);
+        const converted = lvl.map.map((row) =>
+          row.split('').map((ch) => (blockChars.has(ch) ? ch : '*')).join('')
+        );
+        loadMapLinesIntoEditor(converted, {
+          id: null,
+          name: `${lvl.name} Remix`,
+          biome: lvl.world || 'city',
+          fogOfWar: !!lvl.fogOfWar
+        });
+        showToast(`Loaded Level ${num} layout`);
+      });
+
+      // Persistence: localStorage + optional /api/campaign-maps
+      async function syncSavedMapsToServer(list) {
+        try {
+          await fetch('/api/campaign-maps', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ maps: list })
+          });
+        } catch (e) {}
+      }
+
+      async function loadAllSavedMaps() {
+        let localList = (window.BTW && window.BTW.Data && window.BTW.Data.loadCustomCampaignMaps)
+          ? window.BTW.Data.loadCustomCampaignMaps()
+          : [];
+        try {
+          const resp = await fetch('/api/campaign-maps');
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data && Array.isArray(data.maps) && data.maps.length > 0) {
+              const byId = new Map();
+              for (const m of localList) if (m && m.id) byId.set(m.id, m);
+              for (const m of data.maps) if (m && m.id) byId.set(m.id, m);
+              localList = Array.from(byId.values());
+              window.BTW.Data.saveCustomCampaignMaps(localList);
+            }
+          }
+        } catch (e) {}
+        state.savedMaps = localList;
+        renderSavedMapsList();
+      }
+
+      function buildCurrentMapRecord() {
+        const id = state.id || ('cmap_' + Date.now().toString(36));
+        state.id = id;
+        return {
+          id,
+          name: (document.getElementById('input-map-name').value || 'Custom Map').trim(),
+          biome: document.getElementById('sel-map-biome').value || 'city',
+          fogOfWar: document.getElementById('sel-map-fog').value === '1',
+          defaultLevelNum: Math.max(1, Math.min(210, parseInt(document.getElementById('input-preview-level').value, 10) || 1)),
+          cols: state.cols,
+          rows: state.rows,
+          updatedAt: new Date().toISOString(),
+          map: getMapLines()
+        };
+      }
+
+      function saveCurrentMap(silent = false) {
+        const rec = buildCurrentMapRecord();
+        const idx = state.savedMaps.findIndex((m) => m.id === rec.id);
+        if (idx >= 0) state.savedMaps[idx] = rec;
+        else state.savedMaps.unshift(rec);
+        window.BTW.Data.saveCustomCampaignMaps(state.savedMaps);
+        syncSavedMapsToServer(state.savedMaps);
+        renderSavedMapsList();
+        if (!silent) showToast(`Saved "${rec.name}" to Campaign Maps!`);
+        return rec;
+      }
+
+      function renderSavedMapsList() {
+        const wrap = document.getElementById('saved-maps-list');
+        document.getElementById('saved-count').textContent = state.savedMaps.length;
+        wrap.innerHTML = '';
+        if (state.savedMaps.length === 0) {
+          wrap.innerHTML = '<div style="font-size:11.5px; color:var(--muted); padding:8px;">No saved maps yet. Click SAVE MAP to store maps for Campaign!</div>';
+          return;
+        }
+        for (const m of state.savedMaps) {
+          const item = document.createElement('div');
+          item.className = 'saved-item' + (m.id === state.id ? ' active' : '');
+          const starCount = (m.map || []).join('').split('*').length - 1;
+          item.innerHTML = `
+            <div class="saved-item-top">
+              <span>${m.name}</span>
+              <span style="font-size:10.5px; color:var(--cyan);">${(m.biome || 'city').toUpperCase()}</span>
+            </div>
+            <div class="saved-item-sub">${m.cols || (m.map[0] && m.map[0].length)}×${m.rows || m.map.length} • ${starCount} spawn spots</div>
+            <div class="saved-item-actions">
+              <button class="btn btn-sm" data-act="load">LOAD</button>
+              <button class="btn btn-sm btn-green" data-act="play">PLAY</button>
+              <button class="btn btn-sm btn-red" data-act="del" style="margin-left:auto;">DEL</button>
+            </div>
+          `;
+          item.querySelector('[data-act="load"]').addEventListener('click', () => {
+            pushUndo();
+            loadMapLinesIntoEditor(m.map, m);
+            renderSavedMapsList();
+            showToast(`Loaded "${m.name}"`);
+          });
+          item.querySelector('[data-act="play"]').addEventListener('click', () => {
+            const lvl = state.previewLevel || m.defaultLevelNum || 1;
+            const hashPayload = '#customMapData=' + encodeURIComponent(JSON.stringify(m));
+            window.location.href = `index.html?playCustomMap=${encodeURIComponent(m.id)}&testLevel=${lvl}${hashPayload}`;
+          });
+          item.querySelector('[data-act="del"]').addEventListener('click', () => {
+            state.savedMaps = state.savedMaps.filter((x) => x.id !== m.id);
+            if (state.id === m.id) state.id = null;
+            window.BTW.Data.saveCustomCampaignMaps(state.savedMaps);
+            syncSavedMapsToServer(state.savedMaps);
+            renderSavedMapsList();
+          });
+          wrap.appendChild(item);
+        }
+      }
+
+      document.getElementById('btn-save-map').addEventListener('click', () => saveCurrentMap(false));
+      document.getElementById('btn-playtest-map').addEventListener('click', () => {
+        const rec = saveCurrentMap(true);
+        const lvl = Math.max(1, Math.min(210, parseInt(document.getElementById('input-preview-level').value, 10) || 1));
+        const hashPayload = '#customMapData=' + encodeURIComponent(JSON.stringify(rec));
+        window.location.href = `index.html?playCustomMap=${encodeURIComponent(rec.id)}&testLevel=${lvl}${hashPayload}`;
+      });
+
+      // Export / Import Modal
+      let ioMode = 'json';
+      let ioIsImport = false;
+      function updateExportText() {
+        const rec = buildCurrentMapRecord();
+        const ta = document.getElementById('io-textarea');
+        if (ioMode === 'json') {
+          ta.value = JSON.stringify(rec, null, 2);
+        } else if (ioMode === 'js') {
+          const mapStr = rec.map.map((r) => `    '${r}'`).join(',\n');
+          ta.value = `{\n  name: '${rec.name.replace(/'/g, "\\'")}',\n  world: '${rec.biome}',\n  fogOfWar: ${rec.fogOfWar},\n  map: [\n${mapStr}\n  ]\n}`;
+        } else {
+          ta.value = rec.map.join('\n');
+        }
+      }
+
+      document.getElementById('btn-export-modal').addEventListener('click', () => {
+        ioIsImport = false;
+        document.getElementById('io-modal-title').textContent = 'EXPORT CAMPAIGN MAP';
+        document.getElementById('io-mode-tabs').style.display = 'flex';
+        document.getElementById('btn-io-apply').style.display = 'none';
+        document.getElementById('btn-io-download').style.display = 'inline-flex';
+        updateExportText();
+        document.getElementById('io-modal').classList.add('active');
+      });
+
+      document.getElementById('btn-import-modal').addEventListener('click', () => {
+        ioIsImport = true;
+        document.getElementById('io-modal-title').textContent = 'IMPORT MAP (JSON OR ASCII LINES)';
+        document.getElementById('io-mode-tabs').style.display = 'none';
+        document.getElementById('btn-io-apply').style.display = 'inline-flex';
+        document.getElementById('btn-io-download').style.display = 'none';
+        document.getElementById('io-textarea').value = '';
+        document.getElementById('io-modal').classList.add('active');
+      });
+
+      document.getElementById('btn-close-io').addEventListener('click', () => {
+        document.getElementById('io-modal').classList.remove('active');
+      });
+
+      document.getElementById('btn-io-json').addEventListener('click', () => { ioMode = 'json'; updateExportText(); });
+      document.getElementById('btn-io-js').addEventListener('click', () => { ioMode = 'js'; updateExportText(); });
+      document.getElementById('btn-io-ascii').addEventListener('click', () => { ioMode = 'ascii'; updateExportText(); });
+
+      document.getElementById('btn-io-copy').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(document.getElementById('io-textarea').value);
+          showToast('Copied to clipboard!');
+        } catch (e) {
+          showToast('Select text & press Ctrl+C');
+        }
+      });
+
+      document.getElementById('btn-io-download').addEventListener('click', () => {
+        const rec = buildCurrentMapRecord();
+        const blob = new Blob([JSON.stringify(rec, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${rec.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'campaign_map'}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      document.getElementById('btn-io-apply').addEventListener('click', () => {
+        const raw = document.getElementById('io-textarea').value.trim();
+        if (!raw) return;
+        pushUndo();
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.map)) {
+            loadMapLinesIntoEditor(parsed.map, parsed);
+            document.getElementById('io-modal').classList.remove('active');
+            showToast('Imported JSON map!');
+            return;
+          }
+        } catch (e) {}
+        const lines = raw.split(/\r?\n/).map((l) => l.trim().replace(/^['"]|['"],?$/g, '')).filter(Boolean);
+        if (lines.length >= 5) {
+          loadMapLinesIntoEditor(lines, { id: null });
+          document.getElementById('io-modal').classList.remove('active');
+          showToast('Imported ASCII map!');
+        } else {
+          showToast('Invalid map format');
+        }
+      });
+
+      window.addEventListener('resize', renderCanvas);
+
+      // Boot
+      state.grid = makeStarterDemoGrid();
+      buildPalettes();
+      syncInputsFromState();
+      recomputeAnalysis();
+      renderCanvas();
+      loadAllSavedMaps();
+    })();
+  </script>
+</body>
+</html>

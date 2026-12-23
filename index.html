@@ -249,11 +249,14 @@
           </svg>
         </button>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:10px; min-height:28px; padding-left:44px;">
-          <div class="campaign-switcher" style="display:flex; gap:4px;">
+          <div class="campaign-switcher" style="display:flex; gap:4px; flex-wrap:wrap;">
             <button id="btn-camp-tab-1" type="button" class="btn btn-sm btn-gold" style="padding:4px 10px; font-size:11px; border-radius:0;">CAMPAIGN I</button>
             <button id="btn-camp-tab-2" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px; border-radius:0;">CAMPAIGN II</button>
+            <button id="btn-camp-tab-custom" type="button" class="btn btn-sm" style="padding:4px 10px; font-size:11px; border-radius:0;">CUSTOM MAPS</button>
           </div>
-          <button id="btn-open-tank-log" class="btn btn-gold btn-sm" title="Enemy Tank Log" aria-label="Enemy Tank Log" style="padding:6px 9px; display:inline-flex; align-items:center; justify-content:center;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <a id="btn-open-map-editor" href="campaign-map-editor.html" class="btn btn-blue btn-sm" title="Open Campaign Map Creator" style="padding:6px 10px; font-size:11px; text-decoration:none;">MAP CREATOR</a>
+            <button id="btn-open-tank-log" class="btn btn-gold btn-sm" title="Enemy Tank Log" aria-label="Enemy Tank Log" style="padding:6px 9px; display:inline-flex; align-items:center; justify-content:center;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
               <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
@@ -261,7 +264,8 @@
               <line x1="9" y1="11" x2="16" y2="11"></line>
               <line x1="9" y1="15" x2="13" y2="15"></line>
             </svg>
-          </button>
+            </button>
+          </div>
         </div>
 
         <div id="selected-world-banner" class="world-big-title">WORLD 1: CITY SECTOR</div>

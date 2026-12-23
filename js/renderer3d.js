@@ -563,6 +563,7 @@ window.BTW = window.BTW || {};
         repairCore = false,
         commanderColor = null,
         isCommander = false,
+        frontShieldHp = 0,
         alpha = 1.0
       } = opts;
       const prevTankAlpha = this._tankAlpha;
@@ -1608,6 +1609,56 @@ window.BTW = window.BTW || {};
           this.drawPart(x, 0, z, bodyAngle, 0.38 * S + rec, 0.29 * S, szSide, 0.48 * S, 0.075 * S, 0.075 * S, 'steel', flash > 0 ? '#ffffff' : '#cfd8e6', em);
           this.drawPart(x, 0, z, bodyAngle, 0.58 * S + rec, 0.29 * S, szSide, 0.10 * S, 0.095 * S, 0.095 * S, armorTex, tc, em);
         }
+      } else if (weaponType === 'octo_cannon') {
+        // 8-Way Radial Turret: Stepped octagonal hub (no Z-fighting) + 8 short radial barrels
+        this.drawPart(x, 0, z, effTurretAngle, 0, 0.42 * S, 0, 0.36 * S, 0.13 * S, 0.36 * S, armorTex, turC, em);
+        this.drawPart(x, 0, z, effTurretAngle + Math.PI / 4, 0, 0.42 * S, 0, 0.34 * S, 0.11 * S, 0.34 * S, armorTex, tc, em);
+        this.drawPart(x, 0, z, effTurretAngle, 0, 0.51 * S, 0, 0.20 * S, 0.05 * S, 0.20 * S, armorTex, tc, em);
+        this.drawPart(x, 0, z, effTurretAngle, 0, 0.545 * S, 0, 0.09 * S, 0.025 * S, 0.09 * S, 'white', '#2dd4bf', 0.85);
+        for (let i = 0; i < 8; i++) {
+          const bAng = effTurretAngle + i * (Math.PI / 4);
+          this.drawPart(x, 0, z, bAng, 0.20 * S + rec * 0.4, 0.42 * S, 0, 0.09 * S, 0.08 * S, 0.08 * S, armorTex, tc, em);
+          this.drawPart(x, 0, z, bAng, 0.31 * S + rec, 0.42 * S, 0, 0.18 * S, 0.06 * S, 0.06 * S, 'steel', flash > 0 ? '#ffffff' : '#b8c5d9', em);
+          this.drawPart(x, 0, z, bAng, 0.41 * S + rec, 0.42 * S, 0, 0.05 * S, 0.075 * S, 0.075 * S, armorTex, tc, em);
+        }
+      } else if (weaponType === 'kamikaze_bomb') {
+        // Nitro Bomber: Hazard-striped warhead core + twin rear nitro thrusters
+        this.drawPart(x, 0, z, bodyAngle, -0.02 * S, 0.42 * S, 0, 0.34 * S, 0.14 * S, 0.30 * S, armorTex, turC, em);
+        this.drawPart(x, 0, z, bodyAngle, 0.02 * S, 0.52 * S, 0, 0.22 * S, 0.10 * S, 0.22 * S, 'white', '#ff5500', 0.9);
+        this.drawPart(x, 0, z, bodyAngle, 0.02 * S, 0.58 * S, 0, 0.12 * S, 0.05 * S, 0.12 * S, 'white', '#fde047', 1.0);
+        for (const sz of [-0.14 * S, 0.14 * S]) {
+          this.drawPart(x, 0, z, bodyAngle, -0.34 * S, 0.34 * S, sz, 0.14 * S, 0.10 * S, 0.09 * S, 'steel', '#475569', em);
+          this.drawPart(x, 0, z, bodyAngle, -0.42 * S, 0.34 * S, sz, 0.06 * S, 0.07 * S, 0.07 * S, 'white', '#38bdf8', 0.9);
+        }
+      } else if (weaponType === 'shield_projector') {
+        // Aegis Shielder: Blue emitter turret + twin projector prongs + central pulse barrel
+        this.drawPart(x, 0, z, effTurretAngle, -0.04 * S, 0.43 * S, 0, 0.34 * S, 0.14 * S, 0.34 * S, armorTex, turC, em);
+        this.drawPart(x, 0, z, effTurretAngle, 0.02 * S, 0.52 * S, 0, 0.18 * S, 0.05 * S, 0.18 * S, 'white', '#60a5fa', 0.85);
+        this.drawPart(x, 0, z, effTurretAngle, 0.32 * S + rec, 0.43 * S, 0, 0.34 * S, 0.08 * S, 0.08 * S, 'steel', flash > 0 ? '#ffffff' : '#93c5fd', em);
+        for (const sz of [-0.20 * S, 0.20 * S]) {
+          this.drawPart(x, 0, z, bodyAngle, 0.38 * S, 0.30 * S, sz, 0.22 * S, 0.10 * S, 0.07 * S, armorTex, tc, em);
+          this.drawPart(x, 0, z, bodyAngle, 0.50 * S, 0.30 * S, sz, 0.05 * S, 0.08 * S, 0.06 * S, 'white', '#38bdf8', 0.95);
+        }
+      } else if (weaponType === 'flamethrower') {
+        // Pyro Flamethrower: Fuel canister pack + wide nozzle shroud + glowing pilot igniter
+        this.drawPart(x, 0, z, effTurretAngle, -0.02 * S, 0.43 * S, 0, 0.34 * S, 0.14 * S, 0.30 * S, armorTex, turC, em);
+        for (const sz of [-0.10 * S, 0.10 * S]) {
+          this.drawPart(x, 0, z, effTurretAngle, -0.24 * S, 0.44 * S, sz, 0.16 * S, 0.12 * S, 0.11 * S, 'white', '#dc2626', 0.25);
+        }
+        this.drawPart(x, 0, z, effTurretAngle, 0.30 * S + rec, 0.43 * S, 0, 0.30 * S, 0.09 * S, 0.11 * S, 'steel', flash > 0 ? '#ffffff' : '#64748b', em);
+        this.drawPart(x, 0, z, effTurretAngle, 0.48 * S + rec, 0.43 * S, 0, 0.10 * S, 0.13 * S, 0.15 * S, armorTex, tc, em);
+        this.drawPart(x, 0, z, effTurretAngle, 0.55 * S + rec, 0.43 * S, 0, 0.05 * S, 0.08 * S, 0.09 * S, 'white', '#ff6600', 0.95);
+      }
+      if (frontShieldHp > 0) {
+        // 3-wide front energy barrier: 3 hits = blue, 2 = purple-red, 1 = red
+        const shieldCol = frontShieldHp >= 3 ? '#38bdf8' : (frontShieldHp === 2 ? '#c026d3' : '#ef4444');
+        const prevA = this._tankAlpha;
+        this._tankAlpha = 0.42;
+        this.drawPart(x, 0, z, bodyAngle, 0.72 * S, 0.42 * S, 0, 0.12 * S, 0.72 * S, 3.0 * S, 'white', shieldCol, 0.95);
+        this._tankAlpha = 0.85;
+        this.drawPart(x, 0, z, bodyAngle, 0.72 * S, 0.79 * S, 0, 0.08 * S, 0.06 * S, 3.02 * S, 'white', shieldCol, 1.0);
+        this.drawPart(x, 0, z, bodyAngle, 0.72 * S, 0.06 * S, 0, 0.08 * S, 0.06 * S, 3.02 * S, 'white', shieldCol, 1.0);
+        this._tankAlpha = prevA;
       } else if (weaponType === 'detonator_cannon') {
         // Tank 9: Oversized Heavy Cannon Turret with breech jacket, 0.18S barrel, slotted brake & glowing bore
         this.drawPart(x, ty, z, effTurretAngle, -0.06 * S + rec * 0.35, 0.14 * S, 0, 0.60 * S, 0.26 * S, 0.56 * S, armorTex, turC, em);
