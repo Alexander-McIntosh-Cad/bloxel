@@ -4580,8 +4580,54 @@ window.BTW = window.BTW || {};
           tank.turretAngle = this.rotateToward(tank.turretAngle, turretTarget, turretRate * dt);
         }
 
-        // Apply squad cohesion separation + grid collision
-        if (tank.vx !== 0 || tank.vz !== 0) {
+        // Apply strong ally spacing, predictive avoidance, & collision resolution
+        if (tank.team === 'red') {
+          let sepX = 0;
+          let sepZ = 0;
+          const curSpeed = Math.hypot(tank.vx, tank.vz);
+          const fwdX = curSpeed > 0.05 ? tank.vx / curSpeed : Math.cos(tank.bodyAngle || 0);
+          const fwdZ = curSpeed > 0.05 ? tank.vz / curSpeed : Math.sin(tank.bodyAngle || 0);
+          let forwardBrake = 1.0;
+
+          allies.forEach((ally) => {
+            const dx = tank.x - ally.x;
+            const dz = tank.z - ally.z;
+            const d = Math.hypot(dx, dz);
+            const desiredSpace = 2.15;
+            if (d > 0.001 && d < desiredSpace) {
+              const nx = dx / d;
+              const nz = dz / d;
+              const strength = ((desiredSpace - d) / desiredSpace);
+              const repulse = strength * (d < 1.35 ? 6.5 : 3.4);
+              sepX += nx * repulse;
+              sepZ += nz * repulse;
+
+              // If ally is ahead in our path, steer sideways around them and yield speed
+              const toAllyDot = (-nx) * fwdX + (-nz) * fwdZ;
+              if (toAllyDot > 0.35 && curSpeed > 0.05) {
+                const sideSign = ((tank.id % 2 === 0) ? 1 : -1);
+                sepX += (-fwdZ * sideSign) * strength * 2.6;
+                sepZ += (fwdX * sideSign) * strength * 2.6;
+                if (d < 1.75) {
+                  forwardBrake = Math.min(forwardBrake, Math.max(0.15, (d - 0.95) / 0.8));
+                }
+              }
+            } else if (d <= 0.001) {
+              const ang = (tank.id * 1.7) % (Math.PI * 2);
+              sepX += Math.cos(ang) * 2.5;
+              sepZ += Math.sin(ang) * 2.5;
+            }
+          });
+
+          tank.vx = tank.vx * forwardBrake + sepX;
+          tank.vz = tank.vz * forwardBrake + sepZ;
+          const maxSpd = (tank.speed || 3.8) * 1.12;
+          const newSpd = Math.hypot(tank.vx, tank.vz);
+          if (newSpd > maxSpd) {
+            tank.vx = (tank.vx / newSpd) * maxSpd;
+            tank.vz = (tank.vz / newSpd) * maxSpd;
+          }
+        } else if (tank.vx !== 0 || tank.vz !== 0) {
           allies.forEach((ally) => {
             const d = Math.hypot(ally.x - tank.x, ally.z - tank.z);
             const minSep = (tank.radius || 0.42) + (ally.radius || 0.42) + 0.35;
@@ -4591,6 +4637,9 @@ window.BTW = window.BTW || {};
               tank.vz += ((tank.z - ally.z) / d) * push;
             }
           });
+        }
+
+        if (tank.vx !== 0 || tank.vz !== 0) {
           const startX = tank.x;
           const startZ = tank.z;
           tank.radius = 0.40 * (tank.scale || 1.0);
@@ -4598,6 +4647,20 @@ window.BTW = window.BTW || {};
           sim.resolveTankGridCollision(tank);
           tank.z += tank.vz * dt;
           sim.resolveTankGridCollision(tank);
+          if (tank.team === 'red') {
+            allies.forEach((ally) => {
+              const dx = tank.x - ally.x;
+              const dz = tank.z - ally.z;
+              const d = Math.hypot(dx, dz);
+              const hardMin = (tank.radius || 0.40) + (ally.radius || 0.40) + 0.28;
+              if (d > 0.001 && d < hardMin) {
+                const overlap = (hardMin - d) * 0.55;
+                tank.x += (dx / d) * overlap;
+                tank.z += (dz / d) * overlap;
+                sim.resolveTankGridCollision(tank);
+              }
+            });
+          }
           if (Math.hypot(tank.x - startX, tank.z - startZ) < Math.hypot(tank.vx, tank.vz) * dt * 0.2) {
             tank.stuckTimer = (tank.stuckTimer || 0) + dt;
             if (tank.stuckTimer > 0.35) {
