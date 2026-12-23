@@ -1916,9 +1916,9 @@ window.BTW = window.BTW || {};
       }
     }
 
-    getBfsGridForTarget(sim, targetCol, targetRow) {
+    getBfsGridForTarget(sim, targetCol, targetRow, allowBreach = false) {
       if (!this._bfsCache) this._bfsCache = new Map();
-      const key = `${targetCol},${targetRow}`;
+      const key = `${targetCol},${targetRow},${allowBreach ? 1 : 0}`;
       const cached = this._bfsCache.get(key);
       const now = this.simTime || 0;
       if (cached && now - cached.time < 0.35) {
@@ -1939,13 +1939,17 @@ window.BTW = window.BTW || {};
 
       while (head < q.length) {
         const [r, c] = q[head++];
-        const nextD = dist[r][c] + 1;
+        const curD = dist[r][c];
         for (const [dr, dc] of dirs) {
           const nr = r + dr;
           const nc = c + dc;
           if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
           const tile = sim.getTile(nc, nr);
-          if (sim.isSolidForTank(tile.type)) continue;
+          const tp = tile ? tile.type : 'steel';
+          const isDestructible = tp === 'brick' || tp === 'crate' || tp === 'barrel';
+          if (sim.isSolidForTank(tp) && !(allowBreach && isDestructible)) continue;
+          const stepCost = isDestructible ? 3 : 1;
+          const nextD = curD + stepCost;
           if (dist[nr][nc] > nextD) {
             dist[nr][nc] = nextD;
             q.push([nr, nc]);
@@ -1967,7 +1971,7 @@ window.BTW = window.BTW || {};
       const curC = Math.max(0, Math.min(sim.cols - 1, Math.floor(tank.x)));
       const curR = Math.max(0, Math.min(sim.rows - 1, Math.floor(tank.z)));
 
-      const distGrid = this.getBfsGridForTarget(sim, tc, tr);
+      let distGrid = this.getBfsGridForTarget(sim, tc, tr, false);
       const angleToTarget = Math.atan2(targetZ - tank.z, targetX - tank.x);
       const hasLOS = sim.hasLineOfSight(tank.x, tank.z, targetX, targetZ, false);
 
@@ -1984,7 +1988,13 @@ window.BTW = window.BTW || {};
         return angleToTarget;
       }
 
-      const curDist = distGrid[curR][curC];
+      let allowBreachStep = false;
+      let curDist = distGrid[curR][curC];
+      if (curDist >= 999) {
+        distGrid = this.getBfsGridForTarget(sim, tc, tr, true);
+        curDist = distGrid[curR][curC];
+        allowBreachStep = true;
+      }
       let bestDist = curDist;
       let bestStep = null;
 
@@ -1994,7 +2004,9 @@ window.BTW = window.BTW || {};
         const nc = curC + dc;
         if (nr < 0 || nr >= sim.rows || nc < 0 || nc >= sim.cols) continue;
         const tile = sim.getTile(nc, nr);
-        if (sim.isSolidForTank(tile.type)) continue;
+        const tp = tile ? tile.type : 'steel';
+        const isDestructible = tp === 'brick' || tp === 'crate' || tp === 'barrel';
+        if (sim.isSolidForTank(tp) && !(allowBreachStep && isDestructible)) continue;
 
         const dVal = distGrid[nr][nc];
         if (dVal < bestDist) {
@@ -4013,12 +4025,12 @@ window.BTW = window.BTW || {};
           if (tp === 'steel' || tp === 'gate') break;
         }
       }
-      // If stuck, scan immediate 8 neighboring tiles for any destructible block
-      if ((tank.stuckTimer || 0) > 0.12) {
+      // Scan immediate neighborhood if slowed/stuck or crowding near destructible blocks
+      if ((tank.stuckTimer || 0) > 0.05 || (dirAng != null)) {
         const c0 = Math.floor(tank.x);
         const r0 = Math.floor(tank.z);
         let best = null;
-        let bestD = 99;
+        let bestD = 2.6;
         for (let dr = -2; dr <= 2; dr++) {
           for (let dc = -2; dc <= 2; dc++) {
             const c = c0 + dc;
@@ -4459,18 +4471,21 @@ window.BTW = window.BTW || {};
                 const sliceSweep = Math.sin(now * 2.4 + tank.id * 1.7) * 0.75;
                 desiredLookAng = tank.alertTimer > 0 && tank.alertAngle != null ? tank.alertAngle : (pathAng + sliceSweep);
               }
+            }
 
-              // Destroy destructible blocks (brick/crate/barrel) blocking movement or path
-              const blockAhead = this.findDestructibleBlockAhead(sim, tank, moveAng, goalX, goalZ);
-              if (blockAhead) {
-                const blockAng = Math.atan2(blockAhead.z - tank.z, blockAhead.x - tank.x);
-                const blockDist = Math.hypot(blockAhead.x - tank.x, blockAhead.z - tank.z);
-                desiredLookAng = blockAng;
-                const primAng = (tank.fixedHull || tank.fixedHullPrimary) ? tank.bodyAngle : tank.turretAngle;
-                if (Math.abs(this.normalizeAngle(primAng - blockAng)) < 0.24 && tank.fireCooldown <= 0 && !this.hasFriendlyFireRisk(tank, primAng, blockDist, allies)) {
-                  tank.fireCooldown = 1.0 / Math.max(0.25, tank.fireRate || 1.5);
-                  sim.fireTankWeapon(tank, blockAhead.x, blockAhead.z, { slot: 'primary', projectileId: `sim_brk_${tank.id}_${Date.now()}` });
-                }
+            // Any attacking tank (advancing, stacking, trailing, or breaching) destroys destructible blocks in its way
+            const blockAhead = this.findDestructibleBlockAhead(sim, tank, moveAng, goalX, goalZ);
+            if (blockAhead) {
+              const blockAng = Math.atan2(blockAhead.z - tank.z, blockAhead.x - tank.x);
+              const blockDist = Math.hypot(blockAhead.x - tank.x, blockAhead.z - tank.z);
+              desiredLookAng = blockAng;
+              if (blockDist <= 2.4) {
+                moveSpeed = 0; // Hold steady instead of crowding/ramming the block while breaching it
+              }
+              const primAng = (tank.fixedHull || tank.fixedHullPrimary) ? tank.bodyAngle : tank.turretAngle;
+              if (Math.abs(this.normalizeAngle(primAng - blockAng)) < 0.28 && tank.fireCooldown <= 0 && !this.hasFriendlyFireRisk(tank, primAng, blockDist, allies)) {
+                tank.fireCooldown = 1.0 / Math.max(0.25, tank.fireRate || 1.5);
+                sim.fireTankWeapon(tank, blockAhead.x, blockAhead.z, { slot: 'primary', projectileId: `sim_brk_${tank.id}_${Date.now()}` });
               }
             }
           }
