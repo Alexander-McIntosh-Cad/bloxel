@@ -3992,15 +3992,61 @@ window.BTW = window.BTW || {};
       return bestAng;
     }
 
-    assignDefenderHoldAngles(sim, aliveBlues, aliveReds) {
-      // Compute likely enemy attack origin (Red centroid, or West side of map if none)
-      let threatX = sim.cols * 0.15;
-      let threatZ = sim.rows * 0.5;
-      if (aliveReds.length > 0) {
-        threatX = aliveReds.reduce((s, r) => s + r.x, 0) / aliveReds.length;
-        threatZ = aliveReds.reduce((s, r) => s + r.z, 0) / aliveReds.length;
+    findDestructibleBlockAhead(sim, tank, dirAng, goalX, goalZ) {
+      // Check along current movement/aim ray (1..3.5 blocks) for brick/crate/barrel
+      const checkAngles = [dirAng];
+      if (goalX != null && goalZ != null) {
+        checkAngles.push(Math.atan2(goalZ - tank.z, goalX - tank.x));
       }
+      for (const ang of checkAngles) {
+        const dx = Math.cos(ang);
+        const dz = Math.sin(ang);
+        for (let step = 0.85; step <= 3.6; step += 0.55) {
+          const c = Math.floor(tank.x + dx * step);
+          const r = Math.floor(tank.z + dz * step);
+          if (c <= 0 || r <= 0 || c >= sim.cols - 1 || r >= sim.rows - 1) break;
+          const tile = sim.getTile(c, r);
+          const tp = tile ? tile.type : 'empty';
+          if (tp === 'brick' || tp === 'crate' || tp === 'barrel') {
+            return { x: c + 0.5, z: r + 0.5, type: tp };
+          }
+          if (tp === 'steel' || tp === 'gate') break;
+        }
+      }
+      // If stuck, scan immediate 8 neighboring tiles for any destructible block
+      if ((tank.stuckTimer || 0) > 0.12) {
+        const c0 = Math.floor(tank.x);
+        const r0 = Math.floor(tank.z);
+        let best = null;
+        let bestD = 99;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const c = c0 + dc;
+            const r = r0 + dr;
+            if (c <= 0 || r <= 0 || c >= sim.cols - 1 || r >= sim.rows - 1) continue;
+            const tile = sim.getTile(c, r);
+            const tp = tile ? tile.type : 'empty';
+            if (tp === 'brick' || tp === 'crate' || tp === 'barrel') {
+              const d = Math.hypot(c + 0.5 - tank.x, r + 0.5 - tank.z);
+              if (d < bestD && sim.hasLineOfSight(tank.x, tank.z, c + 0.5, r + 0.5, false, 'player')) {
+                bestD = d;
+                best = { x: c + 0.5, z: r + 0.5, type: tp };
+              }
+            }
+          }
+        }
+        if (best) return best;
+      }
+      return null;
+    }
 
+    assignDefenderHoldAngles(sim, aliveBlues, aliveReds) {
+      const cardDirs = [
+        { key: 'E', angle: 0 },
+        { key: 'S', angle: Math.PI * 0.5 },
+        { key: 'W', angle: Math.PI },
+        { key: 'N', angle: -Math.PI * 0.5 }
+      ];
       const holdingBlues = aliveBlues.filter((b) => (b.stance || this.defenderStance || 'hold') === 'hold');
       const assignedAngles = []; // { x, z, angle }
 
@@ -4009,11 +4055,22 @@ window.BTW = window.BTW || {};
           assignedAngles.push({ x: tank.x, z: tank.z, angle: tank.holdAngle });
           return;
         }
-        tank.holdReevalTimer = 2.5;
-        const toThreatAng = Math.atan2(threatZ - tank.z, threatX - tank.x);
+        tank.holdReevalTimer = 2.0;
 
-        // Evaluate 16 candidate watch directions for clear lanes + doorway funnels + enemy approach bias
-        let bestAng = toThreatAng;
+        // Count enemies in each of the 4 cardinal directions relative to this tank
+        const counts = { E: 0, S: 0, W: 0, N: 0 };
+        for (const r of aliveReds) {
+          const dx = r.x - tank.x;
+          const dz = r.z - tank.z;
+          if (Math.abs(dx) >= Math.abs(dz)) {
+            if (dx >= 0) counts.E++; else counts.W++;
+          } else {
+            if (dz >= 0) counts.S++; else counts.N++;
+          }
+        }
+        const totalReds = Math.max(1, aliveReds.length);
+
+        let bestAng = tank.homeAngle != null ? tank.homeAngle : Math.PI;
         let bestScore = -1e9;
         for (let i = 0; i < 16; i++) {
           const ang = (i / 16) * Math.PI * 2;
@@ -4021,36 +4078,51 @@ window.BTW = window.BTW || {};
           const dz = Math.sin(ang);
           let clear = 0;
           let doorwayBonus = 0;
-          for (let step = 1.0; step <= 13.0; step += 1.0) {
+          for (let step = 1.0; step <= 14.0; step += 1.0) {
             const wx = tank.x + dx * step;
             const wz = tank.z + dz * step;
             const tx = Math.floor(wx);
             const tz = Math.floor(wz);
             if (this.isTileSolidForTank(sim, tx, tz)) break;
             clear = step;
-            // Detect doorway/choke funnel along this sightline
-            if (step >= 2.0 && step <= 8.0) {
+            if (step >= 2.0 && step <= 9.0) {
               const px = -dz;
               const pz = dx;
               const wL = this.isTileSolidForTank(sim, Math.floor(wx + px * 1.1), Math.floor(wz + pz * 1.1));
               const wR = this.isTileSolidForTank(sim, Math.floor(wx - px * 1.1), Math.floor(wz - pz * 1.1));
-              if (wL && wR) doorwayBonus = Math.max(doorwayBonus, 5.5);
-              else if (wL || wR) doorwayBonus = Math.max(doorwayBonus, 2.2);
+              if (wL && wR) doorwayBonus = Math.max(doorwayBonus, 5.0);
+              else if (wL || wR) doorwayBonus = Math.max(doorwayBonus, 2.0);
             }
           }
-          if (clear < 2.0) continue;
+          const openScore = clear < 1.5 ? -20 : (clear * 1.15 + doorwayBonus);
 
-          // Bias toward directions enemies are likely to attack from
-          const threatAlign = Math.cos(this.normalizeAngle(ang - toThreatAng));
-          let score = clear * 1.1 + doorwayBonus + threatAlign * 4.5;
+          // Cardinal enemy direction weighting: more enemies in a cardinal direction weighs aim toward it
+          let cardinalScore = 0;
+          if (aliveReds.length > 0) {
+            for (const cd of cardDirs) {
+              const w = counts[cd.key] / totalReds;
+              if (w > 0) {
+                cardinalScore += w * Math.max(0, Math.cos(this.normalizeAngle(ang - cd.angle))) * 7.5;
+              }
+            }
+          } else {
+            cardinalScore = Math.cos(this.normalizeAngle(ang - Math.PI)) * 3.0;
+          }
 
-          // Coordinate with nearby holding teammates: spread across different approaches, or crossfire if only 1 lane
+          let score = openScore + cardinalScore;
+
+          // Factor in locations of teammates & where they are aiming
           for (const other of assignedAngles) {
             const mateDist = Math.hypot(other.x - tank.x, other.z - tank.z);
-            if (mateDist < 9.5) {
+            if (mateDist < 11.0) {
               const angDiff = Math.abs(this.normalizeAngle(ang - other.angle));
-              if (angDiff < 0.65) {
-                score -= 5.2 * (1 - angDiff / 0.65);
+              if (angDiff < 0.70) {
+                score -= 6.5 * (1 - angDiff / 0.70);
+              }
+              // Avoid aiming directly through a teammate standing right in front of that lane
+              const toMateAng = Math.atan2(other.z - tank.z, other.x - tank.x);
+              if (mateDist < 6.0 && Math.abs(this.normalizeAngle(ang - toMateAng)) < 0.35) {
+                score -= 3.5;
               }
             }
           }
@@ -4387,6 +4459,19 @@ window.BTW = window.BTW || {};
                 const sliceSweep = Math.sin(now * 2.4 + tank.id * 1.7) * 0.75;
                 desiredLookAng = tank.alertTimer > 0 && tank.alertAngle != null ? tank.alertAngle : (pathAng + sliceSweep);
               }
+
+              // Destroy destructible blocks (brick/crate/barrel) blocking movement or path
+              const blockAhead = this.findDestructibleBlockAhead(sim, tank, moveAng, goalX, goalZ);
+              if (blockAhead) {
+                const blockAng = Math.atan2(blockAhead.z - tank.z, blockAhead.x - tank.x);
+                const blockDist = Math.hypot(blockAhead.x - tank.x, blockAhead.z - tank.z);
+                desiredLookAng = blockAng;
+                const primAng = (tank.fixedHull || tank.fixedHullPrimary) ? tank.bodyAngle : tank.turretAngle;
+                if (Math.abs(this.normalizeAngle(primAng - blockAng)) < 0.24 && tank.fireCooldown <= 0 && !this.hasFriendlyFireRisk(tank, primAng, blockDist, allies)) {
+                  tank.fireCooldown = 1.0 / Math.max(0.25, tank.fireRate || 1.5);
+                  sim.fireTankWeapon(tank, blockAhead.x, blockAhead.z, { slot: 'primary', projectileId: `sim_brk_${tank.id}_${Date.now()}` });
+                }
+              }
             }
           }
 
@@ -4454,7 +4539,7 @@ window.BTW = window.BTW || {};
             const scanSweep = Math.sin(now * 1.6 + tank.id * 1.3) * 0.72;
             desiredLookAng = (tank.alertTimer > 0 && tank.alertAngle != null) ? tank.alertAngle : (moveAng + scanSweep);
           } else {
-            // Hold Position: stay at post, face best open doorway/hallway, sweep cone slowly
+            // Hold Position: stay at post and lock onto single coordinated angle (no swivel)
             if (tank.holdAngle == null) {
               tank.holdAngle = this.findDoorwayOrCornerAngle(sim, tank.x, tank.z, tank.homeAngle != null ? tank.homeAngle : Math.PI);
             }
@@ -4463,8 +4548,7 @@ window.BTW = window.BTW || {};
               moveAng = this.getHuntingMoveAngle(sim, tank, tank.homeX, tank.homeZ);
               moveSpeed = tank.speed * 0.6;
             }
-            const sweep = Math.sin(now * 1.1 + tank.id * 1.1) * 0.65;
-            desiredLookAng = (tank.alertTimer > 0 && tank.alertAngle != null) ? tank.alertAngle : (tank.holdAngle + sweep);
+            desiredLookAng = (tank.alertTimer > 0 && tank.alertAngle != null) ? tank.alertAngle : tank.holdAngle;
           }
 
           if (moveSpeed > 0.05 && !(tank.netStuckTimer > 0)) {
