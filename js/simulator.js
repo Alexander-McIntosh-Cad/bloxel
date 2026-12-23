@@ -28,6 +28,23 @@ window.BTW = window.BTW || {};
       this.simMode = 'standard'; // 'standard' | 'tactical' | 'squad'
       this.defenderStance = 'hold'; // 'hold' | 'patrol' (for defending team in Squad mode)
       this.selectedSquadNum = 1; // 1..10 (for attacking Red squads)
+      this.rlPolicy = {
+        redMoveAggro: 0.731,
+        redFlankWeight: 0.526,
+        redRetreatHpRatio: 0.366,
+        redStackDist: 4.86,
+        redSepRadius: 2.324,
+        redSepForce: 4.383,
+        redAimAggro: 0.147,
+        redBreachDist: 2.905,
+        blueCardinalWeight: 9.186,
+        blueOpenWeight: 1.338,
+        blueMateSpreadPenalty: 5.138,
+        bluePatrolSpeed: 0.707,
+        blueEngageFlank: 0.579,
+        blueHoldHomeRange: 1.197,
+        blueReevalInterval: 2.007
+      };
       this.isDeleteMode = false;
       
       // Camera
@@ -4062,12 +4079,18 @@ window.BTW = window.BTW || {};
       const holdingBlues = aliveBlues.filter((b) => (b.stance || this.defenderStance || 'hold') === 'hold');
       const assignedAngles = []; // { x, z, angle }
 
+      const pol = this.rlPolicy || {};
+      const reevalInt = pol.blueReevalInterval || 2.0;
+      const openW = pol.blueOpenWeight || 1.15;
+      const cardW = pol.blueCardinalWeight || 7.5;
+      const spreadPen = pol.blueMateSpreadPenalty || 6.5;
+
       holdingBlues.forEach((tank) => {
         if (tank.holdAngle != null && (tank.holdReevalTimer || 0) > 0) {
           assignedAngles.push({ x: tank.x, z: tank.z, angle: tank.holdAngle });
           return;
         }
-        tank.holdReevalTimer = 2.0;
+        tank.holdReevalTimer = reevalInt;
 
         // Count enemies in each of the 4 cardinal directions relative to this tank
         const counts = { E: 0, S: 0, W: 0, N: 0 };
@@ -4106,7 +4129,7 @@ window.BTW = window.BTW || {};
               else if (wL || wR) doorwayBonus = Math.max(doorwayBonus, 2.0);
             }
           }
-          const openScore = clear < 1.5 ? -20 : (clear * 1.15 + doorwayBonus);
+          const openScore = clear < 1.5 ? -20 : (clear * openW + doorwayBonus);
 
           // Cardinal enemy direction weighting: more enemies in a cardinal direction weighs aim toward it
           let cardinalScore = 0;
@@ -4114,7 +4137,7 @@ window.BTW = window.BTW || {};
             for (const cd of cardDirs) {
               const w = counts[cd.key] / totalReds;
               if (w > 0) {
-                cardinalScore += w * Math.max(0, Math.cos(this.normalizeAngle(ang - cd.angle))) * 7.5;
+                cardinalScore += w * Math.max(0, Math.cos(this.normalizeAngle(ang - cd.angle))) * cardW;
               }
             }
           } else {
@@ -4129,7 +4152,7 @@ window.BTW = window.BTW || {};
             if (mateDist < 11.0) {
               const angDiff = Math.abs(this.normalizeAngle(ang - other.angle));
               if (angDiff < 0.70) {
-                score -= 6.5 * (1 - angDiff / 0.70);
+                score -= spreadPen * (1 - angDiff / 0.70);
               }
               // Avoid aiming directly through a teammate standing right in front of that lane
               const toMateAng = Math.atan2(other.z - tank.z, other.x - tank.x);
@@ -4227,7 +4250,9 @@ window.BTW = window.BTW || {};
       const ffBlocked = !canArcOver && this.hasFriendlyFireRisk(tank, primaryAimAngle, dist, allies);
       const ammoReady = (tank.ammoReloadTimer || 0) <= 0 && (tank.ammoShotsLeft === undefined || tank.ammoShotsLeft > 0);
 
-      if (tank.weaponType !== 'bulldozer_blade' && ammoReady && targetShootable && !ffBlocked && primaryAimDiff < 0.15 && tank.fireCooldown <= 0) {
+      const pol = this.rlPolicy || {};
+      const fireTol = pol.redAimAggro || 0.15;
+      if (tank.weaponType !== 'bulldozer_blade' && ammoReady && targetShootable && !ffBlocked && primaryAimDiff < fireTol && tank.fireCooldown <= 0) {
         if (tank.weaponType === 'sniper_rifle') {
           this.fireSimSniper(sim, tank, target, aimX, aimZ, dt);
         } else {
@@ -4352,8 +4377,9 @@ window.BTW = window.BTW || {};
             })[0];
           }
 
+          const pol = this.rlPolicy || {};
           const hpRatio = tank.hp / Math.max(1, tank.maxHp);
-          const isInjured = hpRatio < 0.36 && squadMembers.length > 1;
+          const isInjured = hpRatio < (pol.redRetreatHpRatio || 0.36) && squadMembers.length > 1;
           let moveAng = tank.bodyAngle;
           let moveSpeed = 0;
           let desiredLookAng = tank.turretAngle;
@@ -4420,7 +4446,7 @@ window.BTW = window.BTW || {};
               const chosenBlue = sortedBlues[pickIdx];
               const flankSign = sq && sq.orderIdx > 0 ? (sq.orderIdx % 2 === 1 ? 1 : -1) : 0;
               if (flankSign !== 0) {
-                const angToBlue = Math.atan2(chosenBlue.z - sq.cz, chosenBlue.x - sq.cx) + flankSign * 0.65;
+                const angToBlue = Math.atan2(chosenBlue.z - sq.cz, chosenBlue.x - sq.cx) + flankSign * (pol.redFlankWeight || 0.65);
                 goalX = Math.max(1.5, Math.min(sim.cols - 2.5, chosenBlue.x - Math.cos(angToBlue) * 3.5));
                 goalZ = Math.max(1.5, Math.min(sim.rows - 2.5, chosenBlue.z - Math.sin(angToBlue) * 3.5));
               } else {
@@ -4438,7 +4464,7 @@ window.BTW = window.BTW || {};
               const maxMateDist = Math.max(...squadMembers.map((m) => Math.hypot(m.x - anchorX, m.z - anchorZ)));
               const doorway = this.findNearestDoorwayAhead(sim, tank.x, tank.z, pathAng);
 
-              if (!tank.isSquadCommander && distFromAnchor > 3.6) {
+              if (!tank.isSquadCommander && distFromAnchor > (pol.redStackDist || 3.6)) {
                 // Non-commanders stick tightly to their squad commander
                 moveAng = this.getHuntingMoveAngle(sim, tank, anchorX, anchorZ);
                 moveSpeed = tank.speed * 1.04;
@@ -4447,19 +4473,19 @@ window.BTW = window.BTW || {};
                 // Overwatch trails slightly and holds angles down hallways/doorways
                 if (distFromAnchor > 3.2 || Math.hypot(tank.x - goalX, tank.z - goalZ) > 7.5) {
                   moveAng = pathAng;
-                  moveSpeed = tank.speed * 0.72;
+                  moveSpeed = tank.speed * ((pol.redMoveAggro || 0.88) * 0.82);
                 } else {
                   moveSpeed = 0;
                 }
                 const angleHold = this.findDoorwayOrCornerAngle(sim, tank.x, tank.z, pathAng);
                 const sweep = Math.sin(now * 1.4 + tank.id) * 0.45;
                 desiredLookAng = angleHold + sweep;
-              } else if (doorway && maxMateDist > 3.6 && Math.hypot(tank.x - doorway.x, tank.z - doorway.z) < 2.8) {
+              } else if (doorway && maxMateDist > (pol.redStackDist || 3.6) && Math.hypot(tank.x - doorway.x, tank.z - doorway.z) < 2.8) {
                 // Stack at doorway & wait briefly for squadmates while aiming into the doorway
                 moveAng = this.getHuntingMoveAngle(sim, tank, doorway.stackX, doorway.stackZ);
                 moveSpeed = Math.hypot(tank.x - doorway.stackX, tank.z - doorway.stackZ) > 0.6 ? tank.speed * 0.55 : 0;
                 desiredLookAng = pathAng + Math.sin(now * 2.2 + tank.id) * 0.5;
-              } else if (distFromAnchor > 4.0 && Math.hypot(tank.x - goalX, tank.z - goalZ) > Math.hypot(anchorX - goalX, anchorZ - goalZ)) {
+              } else if (distFromAnchor > (pol.redStackDist || 3.6) + 0.4 && Math.hypot(tank.x - goalX, tank.z - goalZ) > Math.hypot(anchorX - goalX, anchorZ - goalZ)) {
                 // Leading tank slows down so squad stays cohesive
                 moveAng = pathAng;
                 moveSpeed = tank.speed * 0.42;
@@ -4467,7 +4493,7 @@ window.BTW = window.BTW || {};
               } else {
                 // Advance & slice corners left/right as entering rooms
                 moveAng = pathAng;
-                moveSpeed = tank.speed * 0.85;
+                moveSpeed = tank.speed * (pol.redMoveAggro || 0.88);
                 const sliceSweep = Math.sin(now * 2.4 + tank.id * 1.7) * 0.75;
                 desiredLookAng = tank.alertTimer > 0 && tank.alertAngle != null ? tank.alertAngle : (pathAng + sliceSweep);
               }
@@ -4479,7 +4505,7 @@ window.BTW = window.BTW || {};
               const blockAng = Math.atan2(blockAhead.z - tank.z, blockAhead.x - tank.x);
               const blockDist = Math.hypot(blockAhead.x - tank.x, blockAhead.z - tank.z);
               desiredLookAng = blockAng;
-              if (blockDist <= 2.4) {
+              if (blockDist <= (pol.redBreachDist || 2.4)) {
                 moveSpeed = 0; // Hold steady instead of crowding/ramming the block while breaching it
               }
               const primAng = (tank.fixedHull || tank.fixedHullPrimary) ? tank.bodyAngle : tank.turretAngle;
@@ -4505,6 +4531,7 @@ window.BTW = window.BTW || {};
           tank.turretAngle = this.rotateToward(tank.turretAngle, turretTarget, turretRate * dt);
         } else {
           // ==================== DEFENDER TEAM (HOLD vs PATROL) ====================
+          const pol = this.rlPolicy || {};
           const stance = tank.stance || this.defenderStance || 'hold';
           const target = opponents.slice().sort((a, b) => {
             if (a.visibleNow !== b.visibleNow) return a.visibleNow ? -1 : 1;
@@ -4524,7 +4551,7 @@ window.BTW = window.BTW || {};
             if (stance === 'hold') {
               // Hold Position: anchor near post, turn hull if fixedHull, slight jitter/dodge only
               const homeDist = Math.hypot(tank.x - (tank.homeX || tank.x), tank.z - (tank.homeZ || tank.z));
-              if (homeDist > 1.8) {
+              if (homeDist > (pol.blueHoldHomeRange || 1.8)) {
                 moveAng = this.getHuntingMoveAngle(sim, tank, tank.homeX, tank.homeZ);
                 moveSpeed = tank.speed * 0.65;
               } else if (tank.fixedHull || tank.fixedHullPrimary) {
@@ -4538,7 +4565,7 @@ window.BTW = window.BTW || {};
                 moveAng = this.getHuntingMoveAngle(sim, tank, target.x, target.z);
                 moveSpeed = tank.speed * 0.8;
               } else {
-                moveAng = aimAng + Math.PI * 0.45 * (tank.flankDir || 1);
+                moveAng = aimAng + Math.PI * (pol.blueEngageFlank || 0.45) * (tank.flankDir || 1);
                 moveSpeed = tank.speed * 0.45;
               }
             }
@@ -4550,7 +4577,7 @@ window.BTW = window.BTW || {};
               tank.stuckTimer = 0;
             }
             moveAng = this.getHuntingMoveAngle(sim, tank, tank.patrolWaypoint.x, tank.patrolWaypoint.z);
-            moveSpeed = tank.speed * 0.65;
+            moveSpeed = tank.speed * (pol.bluePatrolSpeed || 0.65);
             const scanSweep = Math.sin(now * 1.6 + tank.id * 1.3) * 0.72;
             desiredLookAng = (tank.alertTimer > 0 && tank.alertAngle != null) ? tank.alertAngle : (moveAng + scanSweep);
           } else {
@@ -4589,16 +4616,18 @@ window.BTW = window.BTW || {};
           const fwdZ = curSpeed > 0.05 ? tank.vz / curSpeed : Math.sin(tank.bodyAngle || 0);
           let forwardBrake = 1.0;
 
+          const pol = this.rlPolicy || {};
+          const desiredSpace = pol.redSepRadius || 2.15;
+          const baseRepulse = pol.redSepForce || 3.4;
           allies.forEach((ally) => {
             const dx = tank.x - ally.x;
             const dz = tank.z - ally.z;
             const d = Math.hypot(dx, dz);
-            const desiredSpace = 2.15;
             if (d > 0.001 && d < desiredSpace) {
               const nx = dx / d;
               const nz = dz / d;
               const strength = ((desiredSpace - d) / desiredSpace);
-              const repulse = strength * (d < 1.35 ? 6.5 : 3.4);
+              const repulse = strength * (d < 1.35 ? baseRepulse * 1.9 : baseRepulse);
               sepX += nx * repulse;
               sepZ += nz * repulse;
 
